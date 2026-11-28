@@ -55,6 +55,27 @@ function openLocalDatabase() {
   database.exec("pragma foreign_keys = on");
   const schema = readFileSync(new URL("../db/schema.sqlite.sql", import.meta.url), "utf8");
   database.exec(schema);
+  const readingsSql = database.prepare("select sql from sqlite_master where type = 'table' and name = 'readings'").get()?.sql || "";
+  if (!readingsSql.includes("'single'")) {
+    database.exec("pragma foreign_keys = off");
+    database.exec(`
+      create table readings_next (
+        id text primary key,
+        user_id text not null references users(id) on delete cascade,
+        service text not null check (service in ('numerology', 'iching', 'pentagon', 'sequence', 'single', 'bundle')),
+        locale text not null,
+        status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
+        result text not null,
+        created_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      insert into readings_next (id, user_id, service, locale, status, result, created_at)
+        select id, user_id, service, locale, status, result, created_at from readings;
+      drop table readings;
+      alter table readings_next rename to readings;
+      create index if not exists readings_user_created_idx on readings (user_id, created_at desc);
+    `);
+    database.exec("pragma foreign_keys = on");
+  }
 
   async function query(sql, params = []) {
     const { text, bound } = adaptSqlite(sql, params);

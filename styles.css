@@ -399,7 +399,7 @@ body[data-portal-view="number"] #portal .portal-main { padding-top: var(--portal
 .cal-followup { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 34px; padding: 20px 24px; border: 1px solid var(--line); color: var(--paper); }
 .cal-followup strong { font-family: var(--serif); font-size: 16px; font-weight: 400; }
 #app { scroll-margin-top: 90px; }
-body[data-portal-view="readings"] #app { padding-top: var(--portal-bar-height, 76px); }
+body[data-portal-view="yijing"] #app { padding-top: var(--portal-bar-height, 76px); }
 #app .workspace, #archive { scroll-margin-top: 96px; }
 #app .hero { min-height: 330px; padding-top: 60px; }
 .portal-page-card { width: min(700px, 100%); margin: 70px auto; }

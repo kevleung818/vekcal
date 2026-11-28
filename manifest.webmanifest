@@ -1,7 +1,7 @@
 {
   "name": "Vekai",
   "short_name": "Vekai",
-  "description": "數字測算，以及登入後的五軸解讀與二十數解讀。",
+  "description": "數字測算，以及以手機號碼做的單個易經算與整合廿易經算。",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#11110f",

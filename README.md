@@ -1,6 +1,6 @@
 # Vekai
 
-Vekai brings the number calculator and two login-backed readings together. Visitors can preview the number calculator locally. The HK$89 five-axis reading and the HK$390 twenty-number reading require a signed-in account. Without Stripe keys, those purchases are recorded as paid immediately in HKD.
+Vekai brings the number calculator and mobile-number readings together. Visitors can preview the number calculator locally. 單個易經算 is HK$89 for one mobile number, and 整合廿易經算 is HK$390 for twenty mobile numbers. Both require a signed-in account. Without Stripe keys, those purchases are recorded as paid immediately in HKD.
 
 ## Run locally
 
@@ -28,7 +28,7 @@ Create a Render Web Service from this repository and a Render PostgreSQL databas
 - `RESEND_API_KEY` and `EMAIL_FROM` for email verification
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for mobile verification
 
-The database schema is applied on server startup. The five-axis reading is HK$89 and the twenty-number reading is HK$390; both are stored as paid transactions in HKD. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired` if the number calculator uses Checkout.
+The database schema is applied on server startup. 單個易經算 is HK$89 and 整合廿易經算 is HK$390; both are stored as paid HKD transactions. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired` if the number calculator uses Checkout.
 
 Stripe Checkout hosts card entry for that calculator; Vekai never receives or stores card details. Do not put credentials in the repository or browser code.
 
@@ -44,7 +44,7 @@ Display name and gender identity are optional profile fields. Paid readings and 
 
 ## Services and languages
 
-網站介面與新解讀目前僅提供繁體中文。五軸解讀請選擇五個標籤並輸入五個數字，伺服器回傳 relationship、Luck/career、health、wealthy、general 五軸分數。二十數解讀輸入二十個數字，分數由同一套數字測算得出。
+網站介面與新解讀目前僅提供繁體中文。單個易經算輸入一個 8 至 15 位手機號碼；整合廿易經算輸入二十個。結果沿用數字測算的本卦與結果。
 
 ## Validation
 

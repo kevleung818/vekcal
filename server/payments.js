@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import Stripe from "stripe";
 import { requireDatabase } from "./db.js";
 import { calculateNumerology } from "./calculation-service.js";
-import { buildPentagonReading, buildSequenceReading, PRODUCT_PRICES } from "./reading-products.js";
+import { buildBundleReading, buildSingleReading, PRODUCT_PRICES } from "./reading-products.js";
 
 const VALID_LOCALES = new Set(["en", "zh", "zh-TW", "zh-Hant", "zh-HK"]);
 
@@ -34,8 +34,8 @@ export function buildReadingResult(service, input, locale) {
     const result = calculateNumerology(input?.input, { locale: calculationLocale });
     return { service, locale, result: cleanNumerologyResult(result) };
   }
-  if (service === "pentagon") return { locale, ...buildPentagonReading(input) };
-  if (service === "sequence") return { locale, ...buildSequenceReading(input, locale) };
+  if (service === "single") return { locale, ...buildSingleReading(input, locale) };
+  if (service === "bundle") return { locale, ...buildBundleReading(input, locale) };
   throw httpError("請選擇有效的測算服務。", 400);
 }
 
@@ -72,7 +72,7 @@ export async function createCheckout(request, response) {
   if (!price) throw httpError("請選擇有效的測算服務。", 400);
   const locale = String(request.body?.locale ?? "zh-TW");
   const result = buildReadingResult(service, request.body?.input, locale);
-  if (service === "pentagon" || service === "sequence") {
+  if (service === "single" || service === "bundle") {
     const { readingId } = await saveReading({
       userId: request.user.id,
       service,

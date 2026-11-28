@@ -40,7 +40,7 @@ create index if not exists verification_challenges_lookup_idx
 create table if not exists readings (
   id text primary key,
   user_id text not null references users(id) on delete cascade,
-  service text not null check (service in ('numerology', 'iching', 'pentagon', 'sequence')),
+  service text not null check (service in ('numerology', 'iching', 'pentagon', 'sequence', 'single', 'bundle')),
   locale text not null,
   status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
   result text not null,

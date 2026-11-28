@@ -3,7 +3,7 @@ const calApp = document.querySelector("#app");
 const copy = {
   "zh-TW": {
     navNumber: "數字測算",
-    navCal: "付費解讀",
+    navCal: "易經算",
     navResults: "我的結果",
     navProfile: "個人資料",
     navTransactions: "交易紀錄",
@@ -11,7 +11,7 @@ const copy = {
     numberEyebrow: "VEKAI / 測算服務",
     numberTitle: "易經數典智鑑",
     numberMotto: "見微知著 . 啟迪睿智生活",
-    numberDescription: "先進行數字測算。付費解讀需登入後選購。",
+    numberDescription: "先進行數字測算，再以手機號碼做易經算。",
     numberLabel: "數字序列",
     numberHelp: "輸入 8 至 64 位數字。帳戶結果不會保存完整數字。",
     calculate: "開始測算",
@@ -38,7 +38,7 @@ const copy = {
     results: "已保存的結果",
     loading: "載入中…",
     noRows: "暫無紀錄。",
-    serviceName: { numerology: "數字測算", pentagon: "五軸解讀", sequence: "二十數解讀" },
+    serviceName: { numerology: "數字測算", single: "單個易經算", bundle: "整合廿易經算" },
     language: "解讀語言",
     signinRequired: "請先登入或建立帳戶，再購買解讀。",
     privacyNote: "前往付款時，測算資料會送至 Vekai。付款成功後結果和交易紀錄會保存於帳戶。",
@@ -103,36 +103,6 @@ function resultMarkup(payload) {
     }).join("")}</div>`;
 }
 
-function radarMarkup(axes) {
-  const cx = 120;
-  const cy = 120;
-  const radius = 86;
-  const point = (index, scale) => {
-    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / axes.length;
-    return [cx + radius * scale * Math.cos(angle), cy + radius * scale * Math.sin(angle)];
-  };
-  const polygon = (scale) => axes.map((_, index) => point(index, scale).join(",")).join(" ");
-  const scores = axes.map((axis, index) => point(index, axis.score / 100).join(",")).join(" ");
-  const spokes = axes.map((_, index) => {
-    const [x, y] = point(index, 1);
-    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"></line>`;
-  }).join("");
-  const labels = axes.map((axis, index) => {
-    const [x, y] = point(index, 1.22);
-    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)} ${axis.score}</text>`;
-  }).join("");
-  return `<svg class="radar" viewBox="0 0 240 240" role="img" aria-label="五軸圖">
-    <g class="radar__grid">${[0.25, 0.5, 0.75, 1].map((scale) => `<polygon points="${polygon(scale)}"></polygon>`).join("")}${spokes}</g>
-    <polygon class="radar__score" points="${scores}"></polygon>
-    ${labels}
-  </svg>`;
-}
-
-function pentagonMarkup(result) {
-  return `${radarMarkup(result.axes)}
-    <ul class="choice-tags reading-tags">${result.tags.map((tag) => `<li class="choice-tag" aria-pressed="true">${escapeHtml(tag)}</li>`).join("")}</ul>
-    <p class="micro-note">數字：${result.numbers.map((number) => escapeHtml(number)).join("、")}</p>`;
-}
 
 function renderNumberResult(payload) {
   const output = document.querySelector("#number-result");
@@ -143,13 +113,13 @@ function renderNumberResult(payload) {
 
 function renderShell() {
   const text = t();
-  const activeSection = location.hash === "#readings" ? "readings" : "number";
+  const activeSection = location.hash === "#yijing" || location.hash === "#readings" ? "yijing" : "number";
   const themeIsNight = state.theme !== "day";
   portal.innerHTML = `<header class="portal-topbar">
     <a class="portal-brand" href="#home" aria-label="Vekai 首頁"><span class="brand-mark">V</span><span>VEKAI</span></a>
     <nav class="portal-app-switch" aria-label="Vekai 服務">
       <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
-      <a href="#readings" ${activeSection === "readings" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+      <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
     </nav>
     <div class="portal-controls">
       ${state.user ? `<nav class="portal-account-links" aria-label="帳戶功能">
@@ -183,7 +153,7 @@ function renderShell() {
           <div id="number-result" hidden></div>
         </section>
       </div>
-      <a class="cal-followup" href="#readings"><span class="eyebrow">下一步 / 付費解讀</span><strong>向下，選購五軸或二十數解讀 ↘</strong></a>
+      <a class="cal-followup" href="#yijing"><span class="eyebrow">下一步 / 易經算</span><strong>向下，以手機號碼起算 ↘</strong></a>
     </section>
     <section id="portal-page" hidden></section>
   </main>`;
@@ -267,7 +237,7 @@ function paymentStatus(status) {
 }
 
 function serviceName(service) {
-  return ({ numerology: "數字測算", pentagon: "五軸解讀", sequence: "二十數解讀" })[service] || service;
+  return ({ numerology: "數字測算", single: "單個易經算", bundle: "整合廿易經算" })[service] || service;
 }
 
 function adminPerson(row) {
@@ -337,14 +307,16 @@ async function renderRecord(id) {
     return;
   }
   const payload = record.result;
-  if (record.service === "pentagon") {
-    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.pentagon)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
-      <h1>五軸解讀</h1>${pentagonMarkup(payload)}</section>`;
+  if (record.service === "single") {
+    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.single)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
+      <h1>單個易經算</h1><p class="micro-note">${escapeHtml(payload.mobile)}</p>${resultMarkup({ result: payload.result })}</section>`;
     return;
   }
-  if (record.service === "sequence") {
-    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.sequence)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
-      <h1>二十數解讀</h1><p class="micro-note">輸入：${payload.numbers.map((number) => escapeHtml(number)).join("、")}</p>${resultMarkup({ result: payload.result })}</section>`;
+  if (record.service === "bundle") {
+    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.bundle)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
+      <h1>整合廿易經算</h1>
+      ${payload.readings.map((reading, index) => `<article class="bundle-reading"><h2>${index + 1}. ${escapeHtml(reading.mobile)}</h2>${resultMarkup({ result: reading.result })}</article>`).join("")}
+    </section>`;
     return;
   }
   page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.numerology)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
@@ -355,12 +327,12 @@ async function routePage() {
   const hash = location.hash.replace(/^#\/?/, "");
   const numberProduct = document.querySelector("#number-product");
   const page = document.querySelector("#portal-page");
-  const showReadings = hash === "home" || hash === "" || hash === "readings";
+  const showReadings = hash === "home" || hash === "" || hash === "yijing" || hash === "readings";
   const showNumber = hash === "home" || hash === "" || hash === "numerology";
-  const activeSection = hash === "readings" ? "readings" : "number";
+  const activeSection = hash === "yijing" || hash === "readings" ? "yijing" : "number";
   document.body.dataset.portalView = activeSection;
   document.querySelectorAll(".portal-app-switch a").forEach((link) => {
-    if (link.getAttribute("href") === (activeSection === "readings" ? "#readings" : "#numerology")) {
+    if (link.getAttribute("href") === (activeSection === "yijing" ? "#yijing" : "#numerology")) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");
@@ -370,7 +342,7 @@ async function routePage() {
   calApp.hidden = !showReadings;
   page.hidden = showNumber || showReadings;
   if (showNumber && hash === "numerology") numberProduct.scrollIntoView({ behavior: "smooth" });
-  if (hash === "readings") calApp.scrollIntoView({ behavior: "smooth" });
+  if (hash === "yijing" || hash === "readings") calApp.scrollIntoView({ behavior: "smooth" });
   if (showNumber || showReadings) return;
   if (hash === "numerology") {
     numberProduct.scrollIntoView({ behavior: "smooth" });
@@ -432,7 +404,7 @@ async function completeSignIn(user) {
     } catch (error) {
       state.notice = error.message;
     }
-    location.hash = pending.service === "numerology" ? "#numerology" : "#readings";
+    location.hash = pending.service === "numerology" ? "#numerology" : "#yijing";
   } else if (location.hash !== "#admin") {
     location.hash = "#profile";
   }
@@ -476,7 +448,7 @@ async function handleCheckoutReturn() {
   const readingId = params.get("readingId");
   if (checkout === "cancel") {
     alert("付款已取消，尚未收取費用。");
-        history.replaceState(null, "", `${location.pathname}#readings`);
+        history.replaceState(null, "", `${location.pathname}#yijing`);
   } else if (checkout === "success" && readingId) {
     history.replaceState(null, "", `${location.pathname}#result/${encodeURIComponent(readingId)}`);
     await safeRoutePage();
