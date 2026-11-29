@@ -42,43 +42,20 @@ function mobileFields(name, count) {
 
 function render() {
   app.innerHTML = `<section class="paid-products" id="yijing-products">
-    <p class="eyebrow">VEKAI / 易經算</p>
-    <h2>以手機號碼起算</h2>
-    <p class="muted-copy">登入後選購。付款在本機直接入帳，結果保存到帳戶。</p>
+    <p class="eyebrow">HK$390</p>
+    <h2>整合廿易經算</h2>
+    <p class="muted-copy">輸入 20 個手機號碼。登入後付款入帳，二十個結果保存到帳戶。</p>
     ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
-    <div class="paid-products__grid">
-      <form class="portal-panel" id="single-form">
-        <p class="eyebrow">HK$89</p>
-        <h3>單個易經算</h3>
-        <label class="field-label" for="single-mobile">手機號碼</label>
-        <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required>
-        <small>8 至 15 位數字。</small>
-        <button class="button button--primary" type="submit">開始單個易經算 · HK$89</button>
-      </form>
-      <form class="portal-panel" id="bundle-form">
-        <p class="eyebrow">HK$390</p>
-        <h3>整合廿易經算</h3>
-        <p>輸入 20 個手機號碼。</p>
-        <div class="number-grid number-grid--twenty" aria-label="二十個手機號碼">${mobileFields("mobile", 20)}</div>
-        <button class="button button--primary" type="submit">開始整合廿易經算 · HK$390</button>
-      </form>
-    </div>
+    <form class="portal-panel" id="bundle-form">
+      <div class="number-grid number-grid--twenty" aria-label="二十個手機號碼">${mobileFields("mobile", 20)}</div>
+      <button class="button button--primary" type="submit">開始整合廿易經算 · HK$390</button>
+    </form>
   </section>`;
 }
 
 app.addEventListener("submit", (event) => {
   event.preventDefault();
   state.notice = "";
-  if (event.target.id === "single-form") {
-    window.dispatchEvent(new CustomEvent("vekai:request-checkout", {
-      detail: {
-        service: "single",
-        input: { mobile: event.target.elements.mobile.value },
-        locale: "zh-TW",
-      },
-    }));
-    return;
-  }
   if (event.target.id === "bundle-form") {
     window.dispatchEvent(new CustomEvent("vekai:request-checkout", {
       detail: {

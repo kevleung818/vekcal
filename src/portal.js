@@ -2,23 +2,23 @@ const portal = document.querySelector("#portal");
 const calApp = document.querySelector("#app");
 const copy = {
   "zh-TW": {
-    navNumber: "數字測算",
-    navCal: "易經算",
+    navNumber: "單個易經算",
+    navCal: "整合廿易經算",
     navResults: "我的結果",
     navProfile: "個人資料",
     navTransactions: "交易紀錄",
     account: "登入 / 註冊",
-    numberEyebrow: "VEKAI / 測算服務",
-    numberTitle: "易經數典智鑑",
-    numberMotto: "見微知著 . 啟迪睿智生活",
-    numberDescription: "先進行數字測算，再以手機號碼做易經算。",
-    numberLabel: "數字序列",
-    numberHelp: "輸入 8 至 64 位數字。帳戶結果不會保存完整數字。",
-    calculate: "開始測算",
+    numberEyebrow: "HK$89",
+    numberTitle: "單個易經算",
+    numberMotto: "",
+    numberDescription: "輸入一個手機號碼。登入後付款入帳，結果保存到帳戶。",
+    numberLabel: "手機號碼",
+    numberHelp: "8 至 15 位數字。",
+    calculate: "開始單個易經算 · HK$89",
     reading: "測算中…",
     result: "測算結果",
-    empty: "測算結果會顯示於此。",
-    inputError: "請輸入 8 至 64 位數字。",
+    empty: "結果會在付款後顯示。",
+    inputError: "請輸入 8 至 15 位手機號碼。",
     buy: "前往安全付款 · HKD 81",
     login: "登入",
     setup: "建立帳戶",
@@ -140,9 +140,9 @@ function renderShell() {
       ${text.numberMotto ? `<p class="number-motto">${text.numberMotto}</p>` : ""}
       <p class="portal-lede">${text.numberDescription}</p>
       <div class="number-product__layout">
-        <form class="portal-panel" id="number-form">
-          <label class="field-label" for="number-input">${text.numberLabel}</label>
-          <input id="number-input" name="input" type="text" inputmode="numeric" autocomplete="off" minlength="8" maxlength="64" required>
+        <form class="portal-panel" id="single-form">
+          <label class="field-label" for="single-mobile">${text.numberLabel}</label>
+          <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required>
           <small>${text.numberHelp}</small>
           <button class="button button--primary" type="submit">${text.calculate}</button>
           <p class="portal-error" id="number-error" role="alert" hidden></p>
@@ -153,7 +153,7 @@ function renderShell() {
           <div id="number-result" hidden></div>
         </section>
       </div>
-      <a class="cal-followup" href="#yijing"><span class="eyebrow">下一步 / 易經算</span><strong>向下，以手機號碼起算 ↘</strong></a>
+      <a class="cal-followup" href="#yijing"><span class="eyebrow">HK$390</span><strong>整合廿易經算 ↘</strong></a>
     </section>
     <section id="portal-page" hidden></section>
   </main>`;
@@ -327,7 +327,7 @@ async function routePage() {
   const hash = location.hash.replace(/^#\/?/, "");
   const numberProduct = document.querySelector("#number-product");
   const page = document.querySelector("#portal-page");
-  const showReadings = hash === "home" || hash === "" || hash === "yijing" || hash === "readings";
+  const showReadings = hash === "yijing" || hash === "readings";
   const showNumber = hash === "home" || hash === "" || hash === "numerology";
   const activeSection = hash === "yijing" || hash === "readings" ? "yijing" : "number";
   document.body.dataset.portalView = activeSection;
@@ -404,7 +404,7 @@ async function completeSignIn(user) {
     } catch (error) {
       state.notice = error.message;
     }
-    location.hash = pending.service === "numerology" ? "#numerology" : "#yijing";
+    location.hash = pending.service === "bundle" ? "#yijing" : "#numerology";
   } else if (location.hash !== "#admin") {
     location.hash = "#profile";
   }
@@ -458,30 +458,20 @@ async function handleCheckoutReturn() {
 portal.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
-  if (form.id === "number-form") {
+  if (form.id === "single-form") {
     const error = document.querySelector("#number-error");
     error.hidden = true;
-    const input = form.elements.input.value.replace(/\D/g, "");
-    if (input.length < 8 || input.length > 64) {
+    const mobile = form.elements.mobile.value.replace(/\D/g, "");
+    if (mobile.length < 8 || mobile.length > 15) {
       error.textContent = t().inputError;
       error.hidden = false;
       return;
     }
-    const locale = "zh-TW";
     const submit = form.querySelector("button[type=submit]");
     submit.disabled = true;
     submit.textContent = t().reading;
     try {
-      if (state.config.billingRequired) {
-        await startCheckout("numerology", { input }, locale);
-      } else {
-        const payload = await api("/api/calculations", {
-          method: "POST",
-          body: JSON.stringify({ input, locale }),
-        });
-        document.querySelector("#number-empty").hidden = true;
-        renderNumberResult(payload);
-      }
+      await startCheckout("single", { mobile }, "zh-TW");
     } catch (requestError) {
       if (requestError.status === 401) location.hash = "#account";
       else {
