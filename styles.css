@@ -17,7 +17,7 @@
   --field-bg: rgba(9, 9, 8, .36);
   --text-secondary: #aaa597;
   --text-strong: #d3c9b4;
-  --serif: "Noto Serif TC", "Songti TC", Georgia, serif;
+  --serif: "Ubuntu", "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", "Source Han Sans", "Heiti TC", "PingFang TC", "Microsoft JhengHei", "黑體-繁", sans-serif;
 }
 
 [data-theme="day"] {
