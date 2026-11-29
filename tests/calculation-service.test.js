@@ -15,7 +15,14 @@ test('calculateNumerology enriches results with summary and movement details', (
   assert.equal(typeof result.secondary.summary, 'string');
   assert.equal(typeof result.primary.movement.movingLine, 'number');
   assert.equal(typeof result.secondary.movement.movingLine, 'number');
-  assert.ok(result.primary.insight);
+  assert.equal(result.radar.asteriskBonus, 1);
+  assert.deepEqual(result.radar.axes.map((axis) => axis.label), ["general", "health", "relationship", "career", "wealth"]);
+  assert.equal(result.radar.axes.find((axis) => axis.key === "relationship").score, result.primary.base.number);
+  assert.equal(result.radar.axes.find((axis) => axis.key === "wealth").score, result.primary.result.number);
+  assert.equal(result.radar.axes.find((axis) => axis.key === "career").score, result.secondary.base.number);
+  assert.equal(result.radar.axes.find((axis) => axis.key === "health").score, result.secondary.result.number);
+  assert.ok(Object.values(result.radar.columns).some((value) => String(value).includes("*")));
+  assert.equal(result.radar.axes[0].value, result.radar.axes[0].score + 1);
   assert.ok(result.secondary.insight);
 });
 

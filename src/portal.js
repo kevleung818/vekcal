@@ -81,6 +81,34 @@ async function api(url, options = {}) {
   return payload;
 }
 
+function radarMarkup(radar) {
+  if (!radar?.axes?.length) return "";
+  const axes = radar.axes;
+  const cx = 120;
+  const cy = 120;
+  const radius = 78;
+  const point = (index, scale) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / axes.length;
+    return [cx + radius * scale * Math.cos(angle), cy + radius * scale * Math.sin(angle)];
+  };
+  const polygon = (scale) => axes.map((_, index) => point(index, scale).join(",")).join(" ");
+  const max = Math.max(100, ...axes.map((axis) => axis.value));
+  const scores = axes.map((axis, index) => point(index, axis.value / max).join(",")).join(" ");
+  const spokes = axes.map((_, index) => {
+    const [x, y] = point(index, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"></line>`;
+  }).join("");
+  const labels = axes.map((axis, index) => {
+    const [x, y] = point(index, 1.28);
+    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)} ${axis.value}</text>`;
+  }).join("");
+  return `<figure class="radar-wrap"><svg class="radar" viewBox="0 0 240 240" role="img" aria-label="五軸圖">
+    <g class="radar__grid">${[0.25, 0.5, 0.75, 1].map((scale) => `<polygon points="${polygon(scale)}"></polygon>`).join("")}${spokes}</g>
+    <polygon class="radar__score" points="${scores}"></polygon>
+    ${labels}
+  </svg></figure>`;
+}
+
 function resultMarkup(payload) {
   const result = payload.result;
   const labels = { base: "本卦", outcome: "結果", love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
@@ -90,7 +118,7 @@ function resultMarkup(payload) {
     ["副卦", labels.base, result.secondary.base],
     ["副卦", labels.outcome, result.secondary.result],
   ];
-  return `<div class="number-result__summary"><p>${escapeHtml(result.summary)}</p><p>${escapeHtml(result.insight)}</p></div>
+  return `${radarMarkup(result.radar)}<div class="number-result__summary"><p>${escapeHtml(result.summary)}</p><p>${escapeHtml(result.insight)}</p></div>
     <div class="number-result__grid">${cards.map(([set, kind, hexagram]) => {
       const reading = hexagram.reading || {};
       return `<article class="number-result-card"><span class="eyebrow">${escapeHtml(set)} / ${escapeHtml(kind)}</span>

@@ -144,6 +144,39 @@ function buildAreaResults(primarySet, secondarySet, locale = 'en') {
   };
 }
 
+function lineColumns(set) {
+  const bits = [...MAP[set.base.top], ...MAP[set.base.bottom]];
+  const index = 6 - set.movingLine;
+  bits[index] = bits[index] ? 0 : 1;
+  const names = ["AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH"];
+  const cells = bits.map((bit, bitIndex) => (bitIndex === index ? `${bit}*` : String(bit)));
+  cells.push(set.base.reading?.title || "", set.result.reading?.title || "");
+  return Object.fromEntries(names.map((name, nameIndex) => [name, cells[nameIndex]]));
+}
+
+export function radarFromCalculation(result) {
+  const columns = lineColumns(result.primary);
+  const asteriskBonus = Object.values(columns).some((value) => String(value).includes("*")) ? 1 : 0;
+  const relationship = result.primary.base.number;
+  const wealth = result.primary.result.number;
+  const career = result.secondary.base.number;
+  const health = result.secondary.result.number;
+  const scores = {
+    general: Math.round((relationship + health + career + wealth) / 4),
+    health,
+    relationship,
+    career,
+    wealth,
+  };
+  const axes = ["general", "health", "relationship", "career", "wealth"].map((key) => ({
+    key,
+    label: key,
+    score: scores[key],
+    value: scores[key] + asteriskBonus,
+  }));
+  return { columns, asteriskBonus, axes };
+}
+
 function enrichSet(set, locale = 'en') {
   const isChinese = locale === 'zh' || locale === 'zh-TW';
   const baseMeaning = isChinese ? set.base.meaning[1] : set.base.meaning[0];
@@ -202,7 +235,7 @@ export function calculateNumerology(rawInput, options = {}) {
     ? `輸入序列聚焦於主卦${primary.result.number}與副卦${secondary.result.number}，動爻與轉化揭示${primary.result.meaning[1]}。`
     : `The sequence centers on the primary result ${primary.result.number} and secondary result ${secondary.result.number}, with the moving line and shifting pattern pointing toward ${primary.result.meaning[0]}.`;
 
-  return {
+  const built = {
     inputLength: input.length,
     format: input.length === 11 ? 'china-mobile-11' : 'legacy',
     groups: {
@@ -217,6 +250,8 @@ export function calculateNumerology(rawInput, options = {}) {
     summary: topLevelSummary,
     insight: primary.insight,
     areaResults: resultAreas.totals,
-    areaLabels: resultAreas.labels
+    areaLabels: resultAreas.labels,
   };
+  built.radar = radarFromCalculation(built);
+  return built;
 }
