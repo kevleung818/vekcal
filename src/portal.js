@@ -9,7 +9,7 @@ const copy = {
     navTransactions: "交易紀錄",
     account: "登入 / 註冊",
     numberEyebrow: "HK$89",
-    numberTitle: "單個易經算",
+    numberTitle: "易經數位智鑑",
     numberMotto: "",
     numberDescription: "輸入一個手機號碼。登入後付款入帳，結果保存到帳戶。",
     numberLabel: "手機號碼",
