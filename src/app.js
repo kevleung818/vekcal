@@ -36,8 +36,15 @@ function toggleTheme() {
   window.dispatchEvent(new CustomEvent("vekai:theme-change", { detail: { theme: state.theme } }));
 }
 
-function mobileFields(name, count) {
-  return Array.from({ length: count }, (_, index) => `<label class="number-cell"><span>${index + 1}</span><input name="${name}" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required></label>`).join("");
+const DEMO_MOBILES = [
+  "51234567", "52345678", "53456789", "54567890", "55678901",
+  "61234567", "62345678", "63456789", "64567890", "65678901",
+  "66789012", "67890123", "68901234", "69012345", "60123456",
+  "91234567", "92345678", "93456789", "94567890", "95678901",
+];
+
+function mobileFields(name, values) {
+  return values.map((value, index) => `<label class="number-cell"><span>${index + 1}</span><input name="${name}" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" value="${escapeHtml(value)}" required></label>`).join("");
 }
 
 function render() {
@@ -47,7 +54,7 @@ function render() {
     <p class="muted-copy">輸入 20 個手機號碼。登入後付款入帳，二十個結果保存到帳戶。</p>
     ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
     <form class="portal-panel" id="bundle-form">
-      <div class="number-grid number-grid--twenty" aria-label="二十個手機號碼">${mobileFields("mobile", 20)}</div>
+      <div class="number-grid number-grid--twenty" aria-label="二十個手機號碼">${mobileFields("mobile", DEMO_MOBILES)}</div>
       <button class="button button--primary" type="submit">開始整合廿易經算 · HK$390</button>
     </form>
   </section>`;
