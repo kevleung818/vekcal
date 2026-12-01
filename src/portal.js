@@ -182,6 +182,7 @@ function renderShell() {
         </section>
       </div>
       <a class="cal-followup" href="#yijing"><span class="eyebrow">HK$390</span><strong>整合廿易經算 ↘</strong></a>
+      <p class="cal-followup-note">輸入 20 個手機號碼。結果保存到帳戶。</p>
     </section>
     <section id="portal-page" hidden></section>
   </main>`;
