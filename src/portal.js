@@ -2,23 +2,23 @@ const portal = document.querySelector("#portal");
 const calApp = document.querySelector("#app");
 const copy = {
   "zh-TW": {
-    navNumber: "數字測算",
-    navCal: "易經觀卦",
+    navNumber: "單個易經算",
+    navCal: "整合廿易經算",
     navResults: "我的結果",
     navProfile: "個人資料",
     navTransactions: "交易紀錄",
     account: "登入 / 註冊",
-    numberEyebrow: "VEKAI / 測算服務",
-    numberTitle: "易經數典智鑑",
-    numberMotto: "見微知著 . 啟迪睿智生活",
-    numberDescription: "先進行數字測算，再向下體驗易經觀卦。",
-    numberLabel: "數字序列",
-    numberHelp: "輸入 8 至 64 位數字。帳戶結果不會保存完整數字。",
-    calculate: "開始測算",
+    numberEyebrow: "易經算",
+    numberTitle: "易經數位智鑑",
+    numberMotto: "",
+    numberDescription: "以手機號碼做易經算。",
+    numberLabel: "手機號碼",
+    numberHelp: "8 至 15 位數字。",
+    calculate: "開始單個易經算 · HK$89",
     reading: "測算中…",
     result: "測算結果",
-    empty: "測算結果會顯示於此。",
-    inputError: "請輸入 8 至 64 位數字。",
+    empty: "結果會在付款後顯示。",
+    inputError: "請輸入 8 至 15 位手機號碼。",
     buy: "前往安全付款 · HKD 81",
     login: "登入",
     setup: "建立帳戶",
@@ -38,10 +38,10 @@ const copy = {
     results: "已保存的結果",
     loading: "載入中…",
     noRows: "暫無紀錄。",
-    serviceName: { numerology: "數字測算", iching: "易經觀卦" },
+    serviceName: { numerology: "數字測算", single: "單個易經算", bundle: "整合廿易經算" },
     language: "解讀語言",
     signinRequired: "請先登入或建立帳戶，再購買解讀。",
-    privacyNote: "前往付款時，測算資料會送至 Vekai。付款成功後結果和交易紀錄會保存於帳戶；未完成的結果會在付款頁面逾期後清除。信用卡資料由 Stripe 處理。",
+    privacyNote: "前往付款時，測算資料會送至 Vekai。付款成功後結果和交易紀錄會保存於帳戶。",
   },
 };
 
@@ -81,21 +81,61 @@ async function api(url, options = {}) {
   return payload;
 }
 
+function radarMarkup(radar) {
+  if (!radar?.axes?.length) return "";
+  const display = { general: "概括", health: "健康", relationship: "感情", career: "事業", wealth: "財富" };
+  const axes = radar.axes.map((axis) => ({ ...axis, label: display[axis.key] || axis.label }));
+  const cx = 120;
+  const cy = 120;
+  const radius = 70;
+  const point = (index, scale) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / axes.length;
+    return [cx + radius * scale * Math.cos(angle), cy + radius * scale * Math.sin(angle)];
+  };
+  const polygon = (scale) => axes.map((_, index) => point(index, scale).join(",")).join(" ");
+  const max = Math.max(100, ...axes.map((axis) => axis.value));
+  const scores = axes.map((axis, index) => point(index, axis.value / max).join(",")).join(" ");
+  const spokes = axes.map((_, index) => {
+    const [x, y] = point(index, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"></line>`;
+  }).join("");
+  const labels = axes.map((axis, index) => {
+    const [x, y] = point(index, 1.34);
+    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)}</text>`;
+  }).join("");
+  return `<figure class="radar-wrap"><svg class="radar" viewBox="0 0 240 240" role="img" aria-label="五軸圖">
+    <circle class="radar__disk" cx="120" cy="120" r="92"></circle>
+    <g class="radar__grid">${spokes}<polygon points="${polygon(1)}"></polygon></g>
+    <polygon class="radar__score" points="${scores}"></polygon>
+    ${labels}
+  </svg></figure>`;
+}
+
+function hexagramColumn(title, items) {
+  return `<div class="result-side"><h3>${escapeHtml(title)}</h3>${items.map((item) => {
+    const reading = item.reading || {};
+    return `<p><strong>${escapeHtml(reading.name || item.meaning?.[1] || item.number)}</strong> ›<br><span>${escapeHtml(reading.title || "")}</span></p>`;
+  }).join("")}</div>`;
+}
+
 function resultMarkup(payload) {
   const result = payload.result;
-  const labels = { base: "本卦", outcome: "結果", love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
-  const cards = [
-    ["主卦", labels.base, result.primary.base],
-    ["主卦", labels.outcome, result.primary.result],
-    ["副卦", labels.base, result.secondary.base],
-    ["副卦", labels.outcome, result.secondary.result],
+  const labels = { love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
+  const detailCards = [
+    ["主卦", "本卦", result.primary.base],
+    ["主卦", "結果", result.primary.result],
+    ["副卦", "本卦", result.secondary.base],
+    ["副卦", "結果", result.secondary.result],
   ];
-  return `<div class="number-result__summary"><p>${escapeHtml(result.summary)}</p><p>${escapeHtml(result.insight)}</p></div>
-    <div class="number-result__grid">${cards.map(([set, kind, hexagram]) => {
+  return `<div class="result-board">
+      ${hexagramColumn("主卦", [result.primary.base, result.secondary.base])}
+      ${radarMarkup(result.radar)}
+      ${hexagramColumn("變卦", [result.primary.result, result.secondary.result])}
+    </div>
+    <div class="number-result__grid">${detailCards.map(([set, kind, hexagram]) => {
       const reading = hexagram.reading || {};
       return `<article class="number-result-card"><span class="eyebrow">${escapeHtml(set)} / ${escapeHtml(kind)}</span>
-        <h3>${escapeHtml(reading.name || hexagram.meaning?.[1] || `#${hexagram.number}`)}</h3>
-        <p>${escapeHtml(reading.title || "")}</p>
+        <h3>${escapeHtml(reading.name || `#${hexagram.number}`)}</h3>
         <dl><div><dt>${labels.love}</dt><dd>${escapeHtml(reading.love || "")}</dd></div>
         <div><dt>${labels.finance}</dt><dd>${escapeHtml(reading.finance || "")}</dd></div>
         <div><dt>${labels.career}</dt><dd>${escapeHtml(reading.career || "")}</dd></div>
@@ -103,56 +143,41 @@ function resultMarkup(payload) {
     }).join("")}</div>`;
 }
 
-function renderNumberResult(payload) {
-  const output = document.querySelector("#number-result");
-  output.innerHTML = resultMarkup(payload);
-  output.hidden = false;
-  output.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 function renderShell() {
   const text = t();
-  const activeSection = location.hash === "#cal" || location.hash === "#iching" ? "cal" : "number";
-  const themeIsNight = state.theme !== "day";
-  portal.innerHTML = `<header class="portal-topbar">
-    <a class="portal-brand" href="#home" aria-label="Vekai 首頁"><span class="brand-mark">V</span><span>VEKAI</span></a>
-    <nav class="portal-app-switch" aria-label="Vekai 服務">
-      <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
-      <a href="#cal" ${activeSection === "cal" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+  const activeSection = location.hash === "#yijing" || location.hash === "#readings" ? "yijing" : "number";
+  document.body.classList.add("design-shell");
+  const accountLinks = state.user
+    ? `<a href="#profile">${text.navProfile}</a><a href="#results">${text.navResults}</a><a href="#transactions">${text.navTransactions}</a><button type="button" data-action="sign-out">登出</button>`
+    : `<a href="#account">${text.account}</a>`;
+  portal.innerHTML = `<header class="design-bar">
+    <a class="design-logo" href="#numerology" aria-label="Vekai"><span></span></a>
+    <button class="design-menu" type="button" data-action="toggle-menu" aria-label="選單"><span></span><span></span><span></span></button>
+    <nav class="design-menu-panel" hidden>
+      ${accountLinks}
+      <a href="#admin">管理後台登入</a>
     </nav>
-    <div class="portal-controls">
-      ${state.user ? `<nav class="portal-account-links" aria-label="帳戶功能">
-        <a href="#profile">${text.navProfile}</a><a href="#transactions">${text.navTransactions}</a><a href="#results">${text.navResults}</a>
-      </nav>` : `<a class="portal-account" href="#account">${text.account}</a>`}
-      <a class="portal-admin-link" href="#admin">管理後台登入</a>
-      <button class="theme-toggle portal-theme-toggle" type="button" data-action="toggle-theme"
-        aria-label="切換至${themeIsNight ? "日間" : "夜間"}模式" aria-pressed="${!themeIsNight}">
-        <span aria-hidden="true">${themeIsNight ? "☀" : "☾"}</span><span>${themeIsNight ? "日間" : "夜間"}</span>
-      </button>
-    </div>
   </header>
   ${state.notice ? `<p class="portal-notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
-  <main class="portal-main">
+  <main class="portal-main design-main">
+    <div class="design-intro">
+      <p class="design-kicker">${text.numberDescription}</p>
+      <h1 class="design-title">${text.numberTitle} <span>見微知著 啟迪睿智生活</span></h1>
+      <nav class="design-tabs" aria-label="易經算">
+        <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
+        <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+      </nav>
+    </div>
     <section class="number-product" id="number-product">
-      <p class="eyebrow">${text.numberEyebrow}</p>
-      <h1>${text.numberTitle}</h1>
-      ${text.numberMotto ? `<p class="number-motto">${text.numberMotto}</p>` : ""}
-      <p class="portal-lede">${text.numberDescription}</p>
-      <div class="number-product__layout">
-        <form class="portal-panel" id="number-form">
-          <label class="field-label" for="number-input">${text.numberLabel}</label>
-          <input id="number-input" name="input" type="text" inputmode="numeric" autocomplete="off" minlength="8" maxlength="64" required>
-          <small>${text.numberHelp}</small>
-          <button class="button button--primary" type="submit">${text.calculate}</button>
+      <form class="design-card" id="single-form">
+        <div class="design-card-inner">
+          <p class="design-card-label">輸入數字</p>
+          <label class="field-label" for="single-mobile">${text.numberLabel}</label>
+          <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required>
+          <button class="design-submit" type="submit"><span>測算</span><span>HK$89</span></button>
           <p class="portal-error" id="number-error" role="alert" hidden></p>
-          <p class="portal-note">${text.privacyNote}</p>
-        </form>
-        <section class="portal-panel number-output" aria-live="polite">
-          <h2>${text.result}</h2><p id="number-empty">${text.empty}</p>
-          <div id="number-result" hidden></div>
-        </section>
-      </div>
-      <a class="cal-followup" href="#cal"><span class="eyebrow">下一步 / 易經觀卦</span><strong>向下，繼續易經觀卦 ↘</strong></a>
+        </div>
+      </form>
     </section>
     <section id="portal-page" hidden></section>
   </main>`;
@@ -236,7 +261,7 @@ function paymentStatus(status) {
 }
 
 function serviceName(service) {
-  return ({ numerology: "數字測算", iching: "易經觀卦" })[service] || service;
+  return ({ numerology: "數字測算", single: "單個易經算", bundle: "整合廿易經算" })[service] || service;
 }
 
 function adminPerson(row) {
@@ -305,12 +330,19 @@ async function renderRecord(id) {
     page.innerHTML = `<section class="portal-page-card"><h1>付款尚未確認</h1><p>Stripe 正在確認交易，請稍後到「我的結果」重新查看。</p><a href="#transactions">查看交易紀錄</a></section>`;
     return;
   }
-  if (record.service === "iching") {
-    window.dispatchEvent(new CustomEvent("vekai:paid-record", { detail: { record } }));
-    location.hash = "#cal";
+  const payload = record.result;
+  if (record.service === "single") {
+    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#numerology" aria-label="返回">‹</a><a class="design-reset" href="#numerology">重置</a></div>
+      <p class="result-phone">${escapeHtml(payload.mobile)}</p><p class="result-kicker">測算結果</p>${resultMarkup({ result: payload.result })}</section>`;
     return;
   }
-  const payload = record.result;
+  if (record.service === "bundle") {
+    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#yijing" aria-label="返回">‹</a><a class="design-reset" href="#yijing">重置</a></div>
+      <p class="result-kicker">測算結果</p>
+      ${payload.readings.map((reading) => `<article class="bundle-reading"><p class="result-phone">${escapeHtml(reading.mobile)}</p>${resultMarkup({ result: reading.result })}</article>`).join("")}
+    </section>`;
+    return;
+  }
   page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.numerology)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
     <h1>${t().result}</h1>${resultMarkup(payload)}</section>`;
 }
@@ -319,23 +351,23 @@ async function routePage() {
   const hash = location.hash.replace(/^#\/?/, "");
   const numberProduct = document.querySelector("#number-product");
   const page = document.querySelector("#portal-page");
-  const showApp = hash === "home" || hash === "" || hash === "cal" || hash === "iching";
+  const showReadings = hash === "yijing" || hash === "readings";
   const showNumber = hash === "home" || hash === "" || hash === "numerology";
-  const activeSection = hash === "cal" || hash === "iching" ? "cal" : "number";
+  const activeSection = hash === "yijing" || hash === "readings" ? "yijing" : "number";
   document.body.dataset.portalView = activeSection;
-  document.querySelectorAll(".portal-app-switch a").forEach((link) => {
-    if (link.getAttribute("href") === (activeSection === "cal" ? "#cal" : "#numerology")) {
+  document.querySelectorAll(".design-tabs a").forEach((link) => {
+    if (link.getAttribute("href") === (activeSection === "yijing" ? "#yijing" : "#numerology")) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");
     }
   });
   numberProduct.hidden = !showNumber;
-  calApp.hidden = hash !== "home" && hash !== "" && hash !== "cal" && hash !== "iching";
-  page.hidden = showApp;
+  calApp.hidden = !showReadings;
+  page.hidden = showNumber || showReadings;
   if (showNumber && hash === "numerology") numberProduct.scrollIntoView({ behavior: "smooth" });
-  if (hash === "cal" || hash === "iching") calApp.scrollIntoView({ behavior: "smooth" });
-  if (showApp) return;
+  if (hash === "yijing" || hash === "readings") calApp.scrollIntoView({ behavior: "smooth" });
+  if (showNumber || showReadings) return;
   if (hash === "numerology") {
     numberProduct.scrollIntoView({ behavior: "smooth" });
     return;
@@ -373,14 +405,15 @@ async function startCheckout(service, input, locale) {
     location.hash = "#account";
     return;
   }
-  if (!state.config.checkoutAvailable) {
-    throw new Error("付款服務尚未完成設定，請稍後再試。");
-  }
-  const { checkoutUrl } = await api("/api/billing/checkout", {
+  const payload = await api("/api/billing/checkout", {
     method: "POST",
     body: JSON.stringify({ service, input, locale }),
   });
-  location.assign(checkoutUrl);
+  if (payload.checkoutUrl) {
+    location.assign(payload.checkoutUrl);
+    return;
+  }
+  location.hash = `#result/${encodeURIComponent(payload.readingId)}`;
 }
 
 async function completeSignIn(user) {
@@ -389,17 +422,13 @@ async function completeSignIn(user) {
   if (state.pendingCalculation) {
     const pending = state.pendingCalculation;
     state.pendingCalculation = null;
-    if (state.config.checkoutAvailable) {
-      try {
-        await startCheckout(pending.service, pending.input, pending.locale);
-        return;
-      } catch (error) {
-        state.notice = error.message;
-      }
-    } else {
-      state.notice = "Payment setup is incomplete. Your calculation has not been charged.";
+    try {
+      await startCheckout(pending.service, pending.input, pending.locale);
+      return;
+    } catch (error) {
+      state.notice = error.message;
     }
-    location.hash = pending.service === "iching" ? "#cal" : "#numerology";
+    location.hash = pending.service === "bundle" ? "#yijing" : "#numerology";
   } else if (location.hash !== "#admin") {
     location.hash = "#profile";
   }
@@ -443,7 +472,7 @@ async function handleCheckoutReturn() {
   const readingId = params.get("readingId");
   if (checkout === "cancel") {
     alert("付款已取消，尚未收取費用。");
-    history.replaceState(null, "", `${location.pathname}#cal`);
+        history.replaceState(null, "", `${location.pathname}#yijing`);
   } else if (checkout === "success" && readingId) {
     history.replaceState(null, "", `${location.pathname}#result/${encodeURIComponent(readingId)}`);
     await safeRoutePage();
@@ -453,30 +482,20 @@ async function handleCheckoutReturn() {
 portal.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
-  if (form.id === "number-form") {
+  if (form.id === "single-form") {
     const error = document.querySelector("#number-error");
     error.hidden = true;
-    const input = form.elements.input.value.replace(/\D/g, "");
-    if (input.length < 8 || input.length > 64) {
+    const mobile = form.elements.mobile.value.replace(/\D/g, "");
+    if (mobile.length < 8 || mobile.length > 15) {
       error.textContent = t().inputError;
       error.hidden = false;
       return;
     }
-    const locale = "zh-TW";
     const submit = form.querySelector("button[type=submit]");
     submit.disabled = true;
     submit.textContent = t().reading;
     try {
-      if (state.config.billingRequired) {
-        await startCheckout("numerology", { input }, locale);
-      } else {
-        const payload = await api("/api/calculations", {
-          method: "POST",
-          body: JSON.stringify({ input, locale }),
-        });
-        document.querySelector("#number-empty").hidden = true;
-        renderNumberResult(payload);
-      }
+      await startCheckout("single", { mobile }, "zh-TW");
     } catch (requestError) {
       if (requestError.status === 401) location.hash = "#account";
       else {
@@ -497,9 +516,13 @@ portal.addEventListener("submit", async (event) => {
         await completeSignIn(result.user);
       } else if (form.dataset.mode === "signup") {
         state.authIdentifier = data.identifier;
-        await api("/api/auth/signup", { method: "POST", body: JSON.stringify(data) });
-        state.awaitingVerification = true;
-        await safeRoutePage();
+        const result = await api("/api/auth/signup", { method: "POST", body: JSON.stringify(data) });
+        if (result.user) {
+          await completeSignIn(result.user);
+        } else {
+          state.awaitingVerification = true;
+          await safeRoutePage();
+        }
       } else {
         const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
         await completeSignIn(result.user);
@@ -534,8 +557,9 @@ portal.addEventListener("submit", async (event) => {
 portal.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (button) {
-    if (button.dataset.action === "toggle-theme") {
-      window.dispatchEvent(new CustomEvent("vekai:toggle-theme"));
+    if (button.dataset.action === "toggle-menu") {
+      const panel = document.querySelector(".design-menu-panel");
+      if (panel) panel.hidden = !panel.hidden;
       return;
     }
     if (button.dataset.action === "refresh-admin") {
@@ -583,18 +607,11 @@ window.addEventListener("vekai:theme-change", (event) => {
   button.innerHTML = `<span aria-hidden="true">${themeIsNight ? "☀" : "☾"}</span><span>${themeIsNight ? "日間" : "夜間"}</span>`;
 });
 window.addEventListener("vekai:login-required", () => { location.hash = "#account"; });
-window.addEventListener("vekai:request-iching-checkout", async (event) => {
+window.addEventListener("vekai:request-checkout", async (event) => {
   try {
-    await startCheckout("iching", event.detail, "zh-TW");
+    await startCheckout(event.detail.service, event.detail.input, event.detail.locale || "zh-TW");
   } catch (error) {
     window.dispatchEvent(new CustomEvent("vekai:checkout-error", { detail: { message: error.message } }));
-  }
-});
-
-window.addEventListener("vekai:paid-record", (event) => {
-  const result = event.detail?.record?.result;
-  if (result) {
-    window.dispatchEvent(new CustomEvent("vekai:load-iching-result", { detail: { result } }));
   }
 });
 

@@ -2,12 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildReadingResult } from "../server/payments.js";
 
-const linesFor = (values) => values.map((value) => ({
-  value,
-  yang: value === 7 || value === 9,
-  changing: value === 6 || value === 9,
-}));
-
 test("saved number-reading results omit the original digit sequence", () => {
   const reading = buildReadingResult("numerology", { input: "13800138000" }, "en");
   assert.equal(reading.service, "numerology");
@@ -17,25 +11,27 @@ test("saved number-reading results omit the original digit sequence", () => {
   assert.equal(reading.result.numbers.length, 4);
 });
 
-test("saved I Ching results include both hexagrams and the selected category", () => {
-  const reading = buildReadingResult("iching", {
-    lines: linesFor([9, 7, 8, 8, 7, 9]),
-    method: "coins",
-    category: "愛情",
-    language: "zh-HK",
-    question: "How should I approach this change?",
-  }, "zh-HK");
-  assert.equal(reading.service, "iching");
-  assert.equal(reading.original.name, "風澤中孚");
-  assert.ok(reading.changed.name);
-  assert.ok(reading.original.details.guaCi);
-  assert.ok(reading.changed.details.interpretation);
-  assert.ok(reading.categoryReading);
-  assert.equal(reading.question, "How should I approach this change?");
+test("a single mobile number becomes a numerology reading", () => {
+  const reading = buildReadingResult("single", { mobile: "6123-4567" }, "zh-TW");
+  assert.equal(reading.service, "single");
+  assert.equal(reading.mobile, "61234567");
+  assert.equal(reading.result.inputLength, 8);
+  assert.ok(reading.result.summary);
+  assert.equal("groups" in reading.result, false);
+});
+
+test("twenty mobile numbers each get a reading", () => {
+  const mobiles = Array.from({ length: 20 }, (_, index) => `612345${String(index).padStart(2, "0")}`);
+  const reading = buildReadingResult("bundle", { mobiles }, "zh-TW");
+  assert.equal(reading.service, "bundle");
+  assert.equal(reading.readings.length, 20);
+  assert.equal(reading.readings[0].mobile, "61234500");
+  assert.ok(reading.readings[19].result.summary);
 });
 
 test("invalid service inputs are rejected before checkout", () => {
   assert.throws(() => buildReadingResult("unknown", {}, "en"), { status: 400 });
-  assert.throws(() => buildReadingResult("iching", { lines: [] }, "zh-TW"), { status: 400 });
+  assert.throws(() => buildReadingResult("single", { mobile: "123" }, "zh-TW"), { status: 400 });
+  assert.throws(() => buildReadingResult("bundle", { mobiles: ["61234567"] }, "zh-TW"), { status: 400 });
   assert.throws(() => buildReadingResult("numerology", { input: "123" }, "en"), { status: 400 });
 });
