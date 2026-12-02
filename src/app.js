@@ -43,21 +43,20 @@ const DEMO_MOBILES = [
   "91234567", "92345678", "93456789", "94567890", "95678901",
 ];
 
-function mobileFields(name, values) {
-  return values.map((value, index) => `<label class="number-cell"><span>${index + 1}</span><input name="${name}" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" value="${escapeHtml(value)}" required></label>`).join("");
+function mobileColumn(name, values, start) {
+  return values.map((value, index) => `<label class="pair-row"><span>${start + index}</span><input name="${name}" type="tel" inputmode="numeric" autocomplete="off" minlength="8" maxlength="20" value="${escapeHtml(value)}" required></label>`).join("");
 }
 
 function render() {
-  app.innerHTML = `<section class="paid-products" id="yijing-products">
-    <p class="eyebrow">HK$390</p>
-    <h2>整合廿易經算</h2>
-    <p class="muted-copy">輸入 20 個手機號碼。登入後付款入帳，二十個結果保存到帳戶。</p>
+  app.innerHTML = `<form class="design-card" id="bundle-form">
     ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
-    <form class="portal-panel" id="bundle-form">
-      <div class="number-grid number-grid--twenty" aria-label="二十個手機號碼">${mobileFields("mobile", DEMO_MOBILES)}</div>
-      <button class="button button--primary" type="submit">開始整合廿易經算 · HK$390</button>
-    </form>
-  </section>`;
+    <p class="design-card-label">輸入數字</p>
+    <button class="design-submit" type="submit"><span>測算</span><span>HK$390</span></button>
+    <div class="pair-grid" aria-label="二十個手機號碼">
+      <div>${mobileColumn("mobile", DEMO_MOBILES.slice(0, 10), 1)}</div>
+      <div>${mobileColumn("mobile", DEMO_MOBILES.slice(10), 11)}</div>
+    </div>
+  </form>`;
 }
 
 app.addEventListener("submit", (event) => {

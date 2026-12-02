@@ -83,10 +83,11 @@ async function api(url, options = {}) {
 
 function radarMarkup(radar) {
   if (!radar?.axes?.length) return "";
-  const axes = radar.axes;
+  const display = { general: "概括", health: "健康", relationship: "感情", career: "事業", wealth: "財富" };
+  const axes = radar.axes.map((axis) => ({ ...axis, label: display[axis.key] || axis.label }));
   const cx = 120;
   const cy = 120;
-  const radius = 78;
+  const radius = 70;
   const point = (index, scale) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / axes.length;
     return [cx + radius * scale * Math.cos(angle), cy + radius * scale * Math.sin(angle)];
@@ -99,31 +100,42 @@ function radarMarkup(radar) {
     return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"></line>`;
   }).join("");
   const labels = axes.map((axis, index) => {
-    const [x, y] = point(index, 1.28);
-    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)} ${axis.value}</text>`;
+    const [x, y] = point(index, 1.34);
+    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)}</text>`;
   }).join("");
   return `<figure class="radar-wrap"><svg class="radar" viewBox="0 0 240 240" role="img" aria-label="五軸圖">
-    <g class="radar__grid">${[0.25, 0.5, 0.75, 1].map((scale) => `<polygon points="${polygon(scale)}"></polygon>`).join("")}${spokes}</g>
+    <circle class="radar__disk" cx="120" cy="120" r="92"></circle>
+    <g class="radar__grid">${spokes}<polygon points="${polygon(1)}"></polygon></g>
     <polygon class="radar__score" points="${scores}"></polygon>
     ${labels}
   </svg></figure>`;
 }
 
+function hexagramColumn(title, items) {
+  return `<div class="result-side"><h3>${escapeHtml(title)}</h3>${items.map((item) => {
+    const reading = item.reading || {};
+    return `<p><strong>${escapeHtml(reading.name || item.meaning?.[1] || item.number)}</strong> ›<br><span>${escapeHtml(reading.title || "")}</span></p>`;
+  }).join("")}</div>`;
+}
+
 function resultMarkup(payload) {
   const result = payload.result;
-  const labels = { base: "本卦", outcome: "結果", love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
-  const cards = [
-    ["主卦", labels.base, result.primary.base],
-    ["主卦", labels.outcome, result.primary.result],
-    ["副卦", labels.base, result.secondary.base],
-    ["副卦", labels.outcome, result.secondary.result],
+  const labels = { love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
+  const detailCards = [
+    ["主卦", "本卦", result.primary.base],
+    ["主卦", "結果", result.primary.result],
+    ["副卦", "本卦", result.secondary.base],
+    ["副卦", "結果", result.secondary.result],
   ];
-  return `${radarMarkup(result.radar)}<div class="number-result__summary"><p>${escapeHtml(result.summary)}</p><p>${escapeHtml(result.insight)}</p></div>
-    <div class="number-result__grid">${cards.map(([set, kind, hexagram]) => {
+  return `<div class="result-board">
+      ${hexagramColumn("主卦", [result.primary.base, result.secondary.base])}
+      ${radarMarkup(result.radar)}
+      ${hexagramColumn("變卦", [result.primary.result, result.secondary.result])}
+    </div>
+    <div class="number-result__grid">${detailCards.map(([set, kind, hexagram]) => {
       const reading = hexagram.reading || {};
       return `<article class="number-result-card"><span class="eyebrow">${escapeHtml(set)} / ${escapeHtml(kind)}</span>
-        <h3>${escapeHtml(reading.name || hexagram.meaning?.[1] || `#${hexagram.number}`)}</h3>
-        <p>${escapeHtml(reading.title || "")}</p>
+        <h3>${escapeHtml(reading.name || `#${hexagram.number}`)}</h3>
         <dl><div><dt>${labels.love}</dt><dd>${escapeHtml(reading.love || "")}</dd></div>
         <div><dt>${labels.finance}</dt><dd>${escapeHtml(reading.finance || "")}</dd></div>
         <div><dt>${labels.career}</dt><dd>${escapeHtml(reading.career || "")}</dd></div>
@@ -131,58 +143,41 @@ function resultMarkup(payload) {
     }).join("")}</div>`;
 }
 
-
-function renderNumberResult(payload) {
-  const output = document.querySelector("#number-result");
-  output.innerHTML = resultMarkup(payload);
-  output.hidden = false;
-  output.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 function renderShell() {
   const text = t();
   const activeSection = location.hash === "#yijing" || location.hash === "#readings" ? "yijing" : "number";
-  const themeIsNight = state.theme !== "day";
-  portal.innerHTML = `<header class="portal-topbar">
-    <a class="portal-brand" href="#home" aria-label="Vekai 首頁"><span class="brand-mark">V</span><span>VEKAI</span></a>
-    <nav class="portal-app-switch" aria-label="Vekai 服務">
-      <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
-      <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+  document.body.classList.add("design-shell");
+  const accountLinks = state.user
+    ? `<a href="#profile">${text.navProfile}</a><a href="#results">${text.navResults}</a><a href="#transactions">${text.navTransactions}</a><button type="button" data-action="sign-out">登出</button>`
+    : `<a href="#account">${text.account}</a>`;
+  portal.innerHTML = `<header class="design-bar">
+    <a class="design-logo" href="#numerology" aria-label="Vekai"><span></span></a>
+    <button class="design-menu" type="button" data-action="toggle-menu" aria-label="選單"><span></span><span></span><span></span></button>
+    <nav class="design-menu-panel" hidden>
+      ${accountLinks}
+      <a href="#admin">管理後台登入</a>
     </nav>
-    <div class="portal-controls">
-      ${state.user ? `<nav class="portal-account-links" aria-label="帳戶功能">
-        <a href="#profile">${text.navProfile}</a><a href="#transactions">${text.navTransactions}</a><a href="#results">${text.navResults}</a>
-      </nav>` : `<a class="portal-account" href="#account">${text.account}</a>`}
-      <a class="portal-admin-link" href="#admin">管理後台登入</a>
-      <button class="theme-toggle portal-theme-toggle" type="button" data-action="toggle-theme"
-        aria-label="切換至${themeIsNight ? "日間" : "夜間"}模式" aria-pressed="${!themeIsNight}">
-        <span aria-hidden="true">${themeIsNight ? "☀" : "☾"}</span><span>${themeIsNight ? "日間" : "夜間"}</span>
-      </button>
-    </div>
   </header>
   ${state.notice ? `<p class="portal-notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
-  <main class="portal-main">
+  <main class="portal-main design-main">
+    <div class="design-intro">
+      <p class="design-kicker">${text.numberDescription}</p>
+      <h1 class="design-title">${text.numberTitle} <span>見微知著 啟迪睿智生活</span></h1>
+      <nav class="design-tabs" aria-label="易經算">
+        <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
+        <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+      </nav>
+    </div>
     <section class="number-product" id="number-product">
-      <p class="eyebrow">${text.numberEyebrow}</p>
-      <h1>${text.numberTitle}</h1>
-      ${text.numberMotto ? `<p class="number-motto">${text.numberMotto}</p>` : ""}
-      <p class="portal-lede">${text.numberDescription}</p>
-      <div class="number-product__layout">
-        <form class="portal-panel" id="single-form">
+      <form class="design-card" id="single-form">
+        <div class="design-card-inner">
+          <p class="design-card-label">輸入數字</p>
           <label class="field-label" for="single-mobile">${text.numberLabel}</label>
           <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required>
-          <small>${text.numberHelp}</small>
-          <button class="button button--primary" type="submit">${text.calculate}</button>
+          <button class="design-submit" type="submit"><span>測算</span><span>HK$89</span></button>
           <p class="portal-error" id="number-error" role="alert" hidden></p>
-          <p class="portal-note">${text.privacyNote}</p>
-        </form>
-        <section class="portal-panel number-output" aria-live="polite">
-          <h2>${text.result}</h2><p id="number-empty">${text.empty}</p>
-          <div id="number-result" hidden></div>
-        </section>
-      </div>
-      <a class="cal-followup" href="#yijing"><span class="eyebrow">HK$390</span><strong>整合廿易經算 ↘</strong></a>
-      <p class="cal-followup-note">輸入 20 個手機號碼。結果保存到帳戶。</p>
+        </div>
+      </form>
     </section>
     <section id="portal-page" hidden></section>
   </main>`;
@@ -337,14 +332,14 @@ async function renderRecord(id) {
   }
   const payload = record.result;
   if (record.service === "single") {
-    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.single)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
-      <h1>單個易經算</h1><p class="micro-note">${escapeHtml(payload.mobile)}</p>${resultMarkup({ result: payload.result })}</section>`;
+    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#numerology" aria-label="返回">‹</a><a class="design-reset" href="#numerology">重置</a></div>
+      <p class="result-phone">${escapeHtml(payload.mobile)}</p><p class="result-kicker">測算結果</p>${resultMarkup({ result: payload.result })}</section>`;
     return;
   }
   if (record.service === "bundle") {
-    page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.bundle)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
-      <h1>整合廿易經算</h1>
-      ${payload.readings.map((reading, index) => `<article class="bundle-reading"><h2>${index + 1}. ${escapeHtml(reading.mobile)}</h2>${resultMarkup({ result: reading.result })}</article>`).join("")}
+    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#yijing" aria-label="返回">‹</a><a class="design-reset" href="#yijing">重置</a></div>
+      <p class="result-kicker">測算結果</p>
+      ${payload.readings.map((reading) => `<article class="bundle-reading"><p class="result-phone">${escapeHtml(reading.mobile)}</p>${resultMarkup({ result: reading.result })}</article>`).join("")}
     </section>`;
     return;
   }
@@ -360,7 +355,7 @@ async function routePage() {
   const showNumber = hash === "home" || hash === "" || hash === "numerology";
   const activeSection = hash === "yijing" || hash === "readings" ? "yijing" : "number";
   document.body.dataset.portalView = activeSection;
-  document.querySelectorAll(".portal-app-switch a").forEach((link) => {
+  document.querySelectorAll(".design-tabs a").forEach((link) => {
     if (link.getAttribute("href") === (activeSection === "yijing" ? "#yijing" : "#numerology")) {
       link.setAttribute("aria-current", "page");
     } else {
@@ -562,8 +557,9 @@ portal.addEventListener("submit", async (event) => {
 portal.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (button) {
-    if (button.dataset.action === "toggle-theme") {
-      window.dispatchEvent(new CustomEvent("vekai:toggle-theme"));
+    if (button.dataset.action === "toggle-menu") {
+      const panel = document.querySelector(".design-menu-panel");
+      if (panel) panel.hidden = !panel.hidden;
       return;
     }
     if (button.dataset.action === "refresh-admin") {
