@@ -72,25 +72,6 @@ export async function createCheckout(request, response) {
   if (!price) throw httpError("請選擇有效的測算服務。", 400);
   const locale = String(request.body?.locale ?? "zh-TW");
   const result = buildReadingResult(service, request.body?.input, locale);
-  if (service === "single" || service === "bundle") {
-    const { readingId } = await saveReading({
-      userId: request.user.id,
-      service,
-      locale,
-      result,
-      status: "paid",
-      amount: price.amount,
-      paymentStatus: "paid",
-    });
-    response.status(201).json({
-      readingId,
-      amount: price.amount,
-      currency: "HKD",
-      status: "paid",
-      result,
-    });
-    return;
-  }
   const stripe = stripeClient();
   const { readingId, paymentId } = await saveReading({
     userId: request.user.id,

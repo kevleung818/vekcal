@@ -426,32 +426,3 @@ export async function updateProfile(request, response) {
   response.json({ user: safeUser(result.rows[0]) });
 }
 
-const DEMO_EMAIL = "demo@vekai.app";
-const DEMO_PASSWORD = "VekaiDemo89";
-const DEMO_DISPLAY_NAME = "Demo";
-
-export async function ensureDemoUser() {
-  if (!pool) return;
-  const existing = await pool.query(
-    "select id from users where lower(email) = $1",
-    [DEMO_EMAIL],
-  );
-  if (existing.rows[0]) return;
-
-  // The fixed demo password is shorter than the sign-up minimum, so hash it directly.
-  const passwordHash = await derivePasswordHash(DEMO_PASSWORD);
-  const id = crypto.randomUUID();
-  try {
-    await pool.query(
-      `insert into users (
-         id, email, phone, password_hash, display_name, gender_identity,
-         privacy_consented_at, email_verified, phone_verified
-       ) values ($1, $2, null, $3, $4, null, now(), $5, false)`,
-      [id, DEMO_EMAIL, passwordHash, DEMO_DISPLAY_NAME, true],
-    );
-  } catch (error) {
-    if (error.code === "23505") return;
-    throw error;
-  }
-  console.log("Seeded verified demo account for demo@vekai.app");
-}
