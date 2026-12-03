@@ -1,4 +1,4 @@
-const CACHE_NAME = "vekai-cal-v23";
+const CACHE_NAME = "vekai-cal-v24";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "./src/portal.js",
   "./manifest.webmanifest",
   "./favicon.svg",
+  "./logo.png",
 ];
 
 self.addEventListener("install", (event) => {

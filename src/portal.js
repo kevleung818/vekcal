@@ -11,7 +11,7 @@ const copy = {
     numberEyebrow: "易經算",
     numberTitle: "易經數位智鑑",
     numberMotto: "",
-    numberDescription: "以手機號碼做易經算。",
+    numberDescription: "以手機號碼做易經算",
     numberLabel: "手機號碼",
     numberHelp: "8 至 15 位數字。",
     calculate: "開始單個易經算 · HK$89",
@@ -55,6 +55,7 @@ const state = {
   notice: "",
   config: { billingRequired: false, checkoutAvailable: false },
   records: [],
+  lens: "general",
 };
 
 const t = () => copy["zh-TW"];
@@ -83,76 +84,127 @@ async function api(url, options = {}) {
 
 function radarMarkup(radar) {
   if (!radar?.axes?.length) return "";
-  const display = { general: "概括", health: "健康", relationship: "感情", career: "事業", wealth: "財富" };
-  const axes = radar.axes.map((axis) => ({ ...axis, label: display[axis.key] || axis.label }));
-  const cx = 120;
-  const cy = 120;
-  const radius = 70;
+  const byKey = Object.fromEntries(radar.axes.map((axis) => [axis.key, axis]));
+  const order = [
+    { key: "wealth", label: "財富" },
+    { key: "career", label: "事業" },
+    { key: "relationship", label: "感情" },
+    { key: "general", label: "感情" },
+    { key: "health", label: "健康" },
+  ];
+  const axes = order.map((item) => ({
+    ...item,
+    value: Number(byKey[item.key]?.value ?? 0),
+    score: Number(byKey[item.key]?.score ?? 0),
+  }));
+  const cx = 100;
+  const cy = 100;
+  const radius = 58;
   const point = (index, scale) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / axes.length;
     return [cx + radius * scale * Math.cos(angle), cy + radius * scale * Math.sin(angle)];
   };
-  const polygon = (scale) => axes.map((_, index) => point(index, scale).join(",")).join(" ");
-  const max = Math.max(100, ...axes.map((axis) => axis.value));
-  const scores = axes.map((axis, index) => point(index, axis.value / max).join(",")).join(" ");
-  const spokes = axes.map((_, index) => {
-    const [x, y] = point(index, 1);
-    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"></line>`;
-  }).join("");
+  const polygon = (scale) => axes.map((_, index) => point(index, scale).map((value) => value.toFixed(1)).join(",")).join(" ");
+  const scores = axes.map((axis, index) => {
+    const scale = Math.max(0.12, Math.min(1, axis.value / 90));
+    return point(index, scale).map((value) => value.toFixed(1)).join(",");
+  }).join(" ");
+  const rings = [1, 0.72, 0.46].map((scale) => `<polygon points="${polygon(scale)}"></polygon>`).join("");
   const labels = axes.map((axis, index) => {
-    const [x, y] = point(index, 1.34);
-    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escapeHtml(axis.label)}</text>`;
+    const [x, y] = point(index, 1.28);
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" data-axis="${axis.key}">${escapeHtml(axis.label)}</text>`;
   }).join("");
-  return `<figure class="radar-wrap"><svg class="radar" viewBox="0 0 240 240" role="img" aria-label="五軸圖">
-    <circle class="radar__disk" cx="120" cy="120" r="92"></circle>
-    <g class="radar__grid">${spokes}<polygon points="${polygon(1)}"></polygon></g>
+  const spoken = axes.map((axis) => `${axis.key === "general" ? "概括" : axis.label} ${axis.score}`).join("，");
+  return `<figure class="radar-wrap"><svg class="radar" viewBox="0 0 200 200" role="img" aria-label="五軸圖：${escapeHtml(spoken)}">
+    <circle class="radar__disk" cx="100" cy="100" r="86"></circle>
+    <g class="radar__grid">${rings}</g>
     <polygon class="radar__score" points="${scores}"></polygon>
     ${labels}
   </svg></figure>`;
 }
 
-function hexagramColumn(title, items) {
-  return `<div class="result-side"><h3>${escapeHtml(title)}</h3>${items.map((item) => {
-    const reading = item.reading || {};
-    return `<p><strong>${escapeHtml(reading.name || item.meaning?.[1] || item.number)}</strong> ›<br><span>${escapeHtml(reading.title || "")}</span></p>`;
-  }).join("")}</div>`;
+function hexItem(hex, hot) {
+  const reading = hex?.reading || {};
+  const name = reading.name || hex?.meaning?.[1] || hex?.number || "";
+  const title = reading.title || "";
+  return `<div class="hex-item">
+    <p class="hex-name">${escapeHtml(name)} <span class="hex-chevron" aria-hidden="true">&gt;</span></p>
+    <p class="hex-title${hot ? " hex-title--hot" : ""}">${escapeHtml(title)}</p>
+  </div>`;
 }
 
-function resultMarkup(payload) {
-  const result = payload.result;
-  const labels = { love: "愛情運勢", finance: "財政狀況", career: "職業 / 學業", health: "健康狀態" };
-  const detailCards = [
-    ["主卦", "本卦", result.primary.base],
-    ["主卦", "結果", result.primary.result],
-    ["副卦", "本卦", result.secondary.base],
-    ["副卦", "結果", result.secondary.result],
+function hexPair(label, base, changed) {
+  return `<div class="result-side">
+    <h2 class="result-kicker${label === "變卦" ? " result-kicker--spacer" : ""}" ${label === "變卦" ? "aria-hidden=\"true\"" : ""}>測算結果</h2>
+    <h3>${escapeHtml(label)}</h3>
+    ${hexItem(base, true)}
+    <div class="hex-rule"></div>
+    ${hexItem(changed, false)}
+  </div>`;
+}
+
+function proseBlock(hex) {
+  const reading = hex?.reading || {};
+  const rows = [
+    ["愛情運勢", reading.love],
+    ["職業 / 學業", reading.career],
+    ["財政狀況", reading.finance],
+    ["健康狀態", reading.health],
   ];
-  return `<div class="result-board">
-      ${hexagramColumn("主卦", [result.primary.base, result.secondary.base])}
-      ${radarMarkup(result.radar)}
-      ${hexagramColumn("變卦", [result.primary.result, result.secondary.result])}
+  return `<section class="reading-prose">
+    <p class="reading-prose__kicker">主卦 / 最初的五年卦像</p>
+    <p class="reading-prose__name">${escapeHtml(reading.name || "")} <span class="hex-title hex-title--hot">${escapeHtml(reading.title || "")}</span></p>
+    ${rows.map(([label, text]) => `<h4>${escapeHtml(label)}</h4><p>${escapeHtml(text || "")}</p>`).join("")}
+  </section>`;
+}
+
+function resultCard(mobile, result, options = {}) {
+  const back = options.back || "#numerology";
+  const index = options.index ? `<span class="result-index">${escapeHtml(options.index)}</span>` : "";
+  const phone = mobile || "數字測算";
+  return `<article class="result-sheet">
+    <div class="result-toolbar">
+      <a class="result-back" href="${back}" aria-label="返回">‹</a>
+      <a class="design-reset" href="${back}">重置</a>
     </div>
-    <div class="number-result__grid">${detailCards.map(([set, kind, hexagram]) => {
-      const reading = hexagram.reading || {};
-      return `<article class="number-result-card"><span class="eyebrow">${escapeHtml(set)} / ${escapeHtml(kind)}</span>
-        <h3>${escapeHtml(reading.name || `#${hexagram.number}`)}</h3>
-        <dl><div><dt>${labels.love}</dt><dd>${escapeHtml(reading.love || "")}</dd></div>
-        <div><dt>${labels.finance}</dt><dd>${escapeHtml(reading.finance || "")}</dd></div>
-        <div><dt>${labels.career}</dt><dd>${escapeHtml(reading.career || "")}</dd></div>
-        <div><dt>${labels.health}</dt><dd>${escapeHtml(reading.health || "")}</dd></div></dl></article>`;
-    }).join("")}</div>`;
+    <div class="result-phonebar">${index}<p class="result-phone">${escapeHtml(phone)}</p></div>
+    <div class="result-board">
+      ${hexPair("主卦", result.primary.base, result.primary.result)}
+      ${radarMarkup(result.radar)}
+      ${hexPair("變卦", result.secondary.base, result.secondary.result)}
+    </div>
+    ${proseBlock(result.primary.base)}
+  </article>`;
+}
+
+function chipMarkup() {
+  const filled = state.lens === "general"
+    ? new Set(["health", "wealth", "career", "relationship"])
+    : new Set([state.lens]);
+  const chips = [
+    ["health", "健康"],
+    ["wealth", "財富"],
+    ["career", "事業"],
+    ["relationship", "感情"],
+    ["general", "概括"],
+  ];
+  return chips.map(([key, label]) => {
+    const on = filled.has(key);
+    return `<button class="design-chip${on ? " is-on" : " is-outline"}" type="button" data-lens="${key}" aria-pressed="${on ? "true" : "false"}">${label}</button>`;
+  }).join("");
 }
 
 function renderShell() {
   const text = t();
   const activeSection = location.hash === "#yijing" || location.hash === "#readings" ? "yijing" : "number";
   document.body.classList.add("design-shell");
+  document.body.dataset.lens = state.lens;
   const accountLinks = state.user
     ? `<a href="#profile">${text.navProfile}</a><a href="#results">${text.navResults}</a><a href="#transactions">${text.navTransactions}</a><button type="button" data-action="sign-out">登出</button>`
     : `<a href="#account">${text.account}</a>`;
   portal.innerHTML = `<header class="design-bar">
-    <a class="design-logo" href="#numerology" aria-label="Vekai"><span></span></a>
-    <button class="design-menu" type="button" data-action="toggle-menu" aria-label="選單"><span></span><span></span><span></span></button>
+    <a class="design-logo" href="#numerology" aria-label="Vekai"><img src="./logo.png" alt=""></a>
+    <button class="design-menu" type="button" data-action="toggle-menu" aria-expanded="false" aria-label="選單"><span></span><span></span><span></span></button>
     <nav class="design-menu-panel" hidden>
       ${accountLinks}
       <a href="#admin">管理後台登入</a>
@@ -162,19 +214,22 @@ function renderShell() {
   <main class="portal-main design-main">
     <div class="design-intro">
       <p class="design-kicker">${text.numberDescription}</p>
-      <h1 class="design-title">${text.numberTitle} <span>見微知著 啟迪睿智生活</span></h1>
-      <nav class="design-tabs" aria-label="易經算">
-        <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
-        <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
-      </nav>
+      <h1 class="design-title"><span class="design-title__name">${text.numberTitle}</span> <span class="design-title__motto">見微知著 啟迪睿智生活</span></h1>
+      <div class="design-navline">
+        <nav class="design-tabs" aria-label="易經算">
+          <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
+          <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+        </nav>
+        <div class="design-chips" ${activeSection === "yijing" ? "" : "hidden"}>${chipMarkup()}</div>
+      </div>
     </div>
     <section class="number-product" id="number-product">
-      <form class="design-card" id="single-form">
+      <form class="design-card design-card--single" id="single-form">
         <div class="design-card-inner">
           <p class="design-card-label">輸入數字</p>
-          <label class="field-label" for="single-mobile">${text.numberLabel}</label>
-          <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" required>
-          <button class="design-submit" type="submit"><span>測算</span><span>HK$89</span></button>
+          <label class="design-field-label" for="single-mobile">數字序列</label>
+          <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" placeholder="98765432" required>
+          <button class="design-submit" type="submit"><span>測算</span><span>HK89</span></button>
           <p class="portal-error" id="number-error" role="alert" hidden></p>
         </div>
       </form>
@@ -332,19 +387,14 @@ async function renderRecord(id) {
   }
   const payload = record.result;
   if (record.service === "single") {
-    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#numerology" aria-label="返回">‹</a><a class="design-reset" href="#numerology">重置</a></div>
-      <p class="result-phone">${escapeHtml(payload.mobile)}</p><p class="result-kicker">測算結果</p>${resultMarkup({ result: payload.result })}</section>`;
+    page.innerHTML = resultCard(payload.mobile, payload.result, { back: "#numerology" });
     return;
   }
   if (record.service === "bundle") {
-    page.innerHTML = `<section class="result-sheet"><div class="result-toolbar"><a href="#yijing" aria-label="返回">‹</a><a class="design-reset" href="#yijing">重置</a></div>
-      <p class="result-kicker">測算結果</p>
-      ${payload.readings.map((reading) => `<article class="bundle-reading"><p class="result-phone">${escapeHtml(reading.mobile)}</p>${resultMarkup({ result: reading.result })}</article>`).join("")}
-    </section>`;
+    page.innerHTML = `<section class="result-grid">${payload.readings.map((reading, index) => resultCard(reading.mobile, reading.result, { index: index + 1, back: "#yijing" })).join("")}</section>`;
     return;
   }
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">${escapeHtml(t().serviceName.numerology)} / ${new Date(record.createdAt).toLocaleString("zh-TW")}</p>
-    <h1>${t().result}</h1>${resultMarkup(payload)}</section>`;
+  page.innerHTML = resultCard("", payload.result, { back: "#numerology" });
 }
 
 async function routePage() {
@@ -353,8 +403,15 @@ async function routePage() {
   const page = document.querySelector("#portal-page");
   const showReadings = hash === "yijing" || hash === "readings";
   const showNumber = hash === "home" || hash === "" || hash === "numerology";
-  const activeSection = hash === "yijing" || hash === "readings" ? "yijing" : "number";
-  document.body.dataset.portalView = activeSection;
+  const onResult = hash.startsWith("result/");
+  const activeSection = showReadings ? "yijing" : "number";
+  document.body.dataset.portalView = onResult ? "result" : activeSection;
+  document.body.dataset.lens = state.lens;
+  document.querySelector(".design-intro")?.toggleAttribute("hidden", !(showNumber || showReadings || onResult));
+  document.querySelector(".design-navline")?.toggleAttribute("hidden", !(showNumber || showReadings));
+  document.querySelector(".design-chips")?.toggleAttribute("hidden", !showReadings);
+  document.querySelector(".design-menu-panel")?.setAttribute("hidden", "");
+  document.querySelector(".design-menu")?.setAttribute("aria-expanded", "false");
   document.querySelectorAll(".design-tabs a").forEach((link) => {
     if (link.getAttribute("href") === (activeSection === "yijing" ? "#yijing" : "#numerology")) {
       link.setAttribute("aria-current", "page");
@@ -365,8 +422,6 @@ async function routePage() {
   numberProduct.hidden = !showNumber;
   calApp.hidden = !showReadings;
   page.hidden = showNumber || showReadings;
-  if (showNumber && hash === "numerology") numberProduct.scrollIntoView({ behavior: "smooth" });
-  if (hash === "yijing" || hash === "readings") calApp.scrollIntoView({ behavior: "smooth" });
   if (showNumber || showReadings) return;
   if (hash === "numerology") {
     numberProduct.scrollIntoView({ behavior: "smooth" });
@@ -492,8 +547,9 @@ portal.addEventListener("submit", async (event) => {
       return;
     }
     const submit = form.querySelector("button[type=submit]");
+    const label = submit.querySelector("span");
     submit.disabled = true;
-    submit.textContent = t().reading;
+    if (label) label.textContent = t().reading;
     try {
       await startCheckout("single", { mobile }, "zh-TW");
     } catch (requestError) {
@@ -504,7 +560,7 @@ portal.addEventListener("submit", async (event) => {
       }
     } finally {
       submit.disabled = false;
-      submit.textContent = t().calculate;
+      if (label) label.textContent = "測算";
     }
   } else if (form.id === "auth-form") {
     const error = document.querySelector("#auth-error");
@@ -554,12 +610,33 @@ portal.addEventListener("submit", async (event) => {
   }
 });
 
+function paintChips() {
+  const filled = state.lens === "general"
+    ? new Set(["health", "wealth", "career", "relationship"])
+    : new Set([state.lens]);
+  document.body.dataset.lens = state.lens;
+  document.querySelectorAll(".design-chip").forEach((chip) => {
+    const on = filled.has(chip.dataset.lens);
+    chip.classList.toggle("is-on", on);
+    chip.classList.toggle("is-outline", !on);
+    chip.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
 portal.addEventListener("click", async (event) => {
+  const lensButton = event.target.closest(".design-chip");
+  if (lensButton) {
+    state.lens = state.lens === lensButton.dataset.lens ? "general" : lensButton.dataset.lens;
+    paintChips();
+    return;
+  }
   const button = event.target.closest("[data-action]");
   if (button) {
     if (button.dataset.action === "toggle-menu") {
       const panel = document.querySelector(".design-menu-panel");
-      if (panel) panel.hidden = !panel.hidden;
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      button.setAttribute("aria-expanded", String(!panel.hidden));
       return;
     }
     if (button.dataset.action === "refresh-admin") {

@@ -4,7 +4,7 @@
   "description": "數字測算，以及以手機號碼做的單個易經算與整合廿易經算。",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#11110f",
-  "theme_color": "#11110f",
+  "background_color": "#ffffff",
+  "theme_color": "#f4f1f1",
   "lang": "zh-Hant"
 }

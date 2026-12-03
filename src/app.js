@@ -20,7 +20,7 @@ function escapeHtml(value) {
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = state.theme === "day" ? "#f3efe6" : "#11110f";
+  if (themeColor) themeColor.content = "#f4f1f1";
 }
 
 applyTheme();
@@ -36,41 +36,69 @@ function toggleTheme() {
   window.dispatchEvent(new CustomEvent("vekai:theme-change", { detail: { theme: state.theme } }));
 }
 
-const DEMO_MOBILES = [
-  "51234567", "52345678", "53456789", "54567890", "55678901",
-  "61234567", "62345678", "63456789", "64567890", "65678901",
-  "66789012", "67890123", "68901234", "69012345", "60123456",
-  "91234567", "92345678", "93456789", "94567890", "95678901",
-];
+const DEMO_MOBILES = Array.from({ length: 20 }, () => "91234567");
 
-function mobileColumn(name, values, start) {
-  return values.map((value, index) => `<label class="pair-row"><span>${start + index}</span><input name="${name}" type="tel" inputmode="numeric" autocomplete="off" minlength="8" maxlength="20" value="${escapeHtml(value)}" required></label>`).join("");
+if (!Array.isArray(state.mobiles)) state.mobiles = [...DEMO_MOBILES];
+
+function pairTable(values) {
+  return Array.from({ length: 10 }, (_, index) => {
+    const left = values[index] ?? "";
+    const right = values[index + 10] ?? "";
+    const stripe = index % 3 === 0 ? " is-stripe" : "";
+    return `<div class="pair-line${stripe}">
+      <span>${index + 1}</span>
+      <input name="mobile" type="tel" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="號碼 ${index + 1}" value="${escapeHtml(left)}">
+      <span>${index + 11}</span>
+      <input name="mobile" type="tel" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="號碼 ${index + 11}" value="${escapeHtml(right)}">
+    </div>`;
+  }).join("");
 }
 
 function render() {
-  app.innerHTML = `<form class="design-card" id="bundle-form">
-    ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
-    <p class="design-card-label">輸入數字</p>
-    <button class="design-submit" type="submit"><span>測算</span><span>HK$390</span></button>
-    <div class="pair-grid" aria-label="二十個手機號碼">
-      <div>${mobileColumn("mobile", DEMO_MOBILES.slice(0, 10), 1)}</div>
-      <div>${mobileColumn("mobile", DEMO_MOBILES.slice(10), 11)}</div>
+  const values = state.mobiles.length === 20 ? state.mobiles : [...DEMO_MOBILES];
+  app.innerHTML = `<form class="design-card design-card--bundle" id="bundle-form">
+    <div class="design-card-inner">
+      ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
+      <div class="bundle-entry">
+        <p class="design-card-label" id="bundle-label">輸入數字</p>
+        <input class="bundle-spot" type="text" inputmode="numeric" maxlength="15" aria-labelledby="bundle-label" autocomplete="off" value="${escapeHtml(state.spot || "")}">
+      </div>
+      <button class="design-submit design-submit--compact" type="submit"><span>測算</span><span>HK390</span></button>
+      <div class="pair-table" aria-label="二十個手機號碼">${pairTable(values)}</div>
     </div>
   </form>`;
 }
 
+app.addEventListener("input", (event) => {
+  if (event.target.classList.contains("bundle-spot")) {
+    state.spot = event.target.value;
+    const query = event.target.value.replace(/\D/g, "");
+    app.querySelectorAll(".pair-line").forEach((row) => {
+      const values = [...row.querySelectorAll("input")].map((input) => input.value.replace(/\D/g, ""));
+      row.hidden = query.length > 0 && values.every((value) => !value.includes(query));
+    });
+    return;
+  }
+  if (event.target.name === "mobile") {
+    state.mobiles = [...app.querySelectorAll("[name=mobile]")].map((input) => input.value);
+  }
+});
+
 app.addEventListener("submit", (event) => {
   event.preventDefault();
   state.notice = "";
-  if (event.target.id === "bundle-form") {
-    window.dispatchEvent(new CustomEvent("vekai:request-checkout", {
-      detail: {
-        service: "bundle",
-        input: { mobiles: [...event.target.querySelectorAll("[name=mobile]")].map((input) => input.value) },
-        locale: "zh-TW",
-      },
-    }));
+  if (event.target.id !== "bundle-form") return;
+  const mobiles = [...event.target.querySelectorAll("[name=mobile]")].map((input) => input.value);
+  state.mobiles = mobiles;
+  const digits = mobiles.map((value) => value.replace(/\D/g, ""));
+  if (digits.length !== 20 || digits.some((value) => value.length < 8 || value.length > 15)) {
+    state.notice = "請輸入剛好 20 個 8 至 15 位手機號碼。";
+    render();
+    return;
   }
+  window.dispatchEvent(new CustomEvent("vekai:request-checkout", {
+    detail: { service: "bundle", input: { mobiles: digits }, locale: "zh-TW" },
+  }));
 });
 
 window.addEventListener("vekai:checkout-error", (event) => {

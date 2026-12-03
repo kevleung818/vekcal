@@ -109,7 +109,7 @@ app.post("/api/calculations", authLimit, (_request, response) => {
 
 app.use("/api", (_request, response) => response.status(404).json({ error: "找不到此 API 端點。" }));
 app.use("/src", express.static(resolve(root, "src"), { dotfiles: "deny" }));
-app.get(["/styles.css", "/manifest.webmanifest", "/favicon.svg", "/service-worker.js"], (request, response, next) => {
+app.get(["/styles.css", "/manifest.webmanifest", "/favicon.svg", "/logo.png", "/service-worker.js"], (request, response, next) => {
   if (request.path === "/service-worker.js") response.setHeader("Cache-Control", "no-cache");
   response.sendFile(resolve(root, `.${request.path}`), (error) => {
     if (error) next(error);
