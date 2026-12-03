@@ -2,7 +2,6 @@ import "dotenv/config";
 import express from "express";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { calculateNumerology } from "./server/calculation-service.js";
 import { getAdminDashboard, requireAdmin } from "./server/admin.js";
 import {
   getReading,
@@ -57,9 +56,8 @@ app.use("/api", (_request, response, next) => {
 });
 
 app.get("/api/config", (_request, response) => {
-  const billingRequired = production && process.env.PAYWALL_ENABLED !== "false";
   response.json({
-    billingRequired,
+    billingRequired: true,
     checkoutAvailable: Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
@@ -73,10 +71,27 @@ app.get("/api/config", (_request, response) => {
 app.post("/api/payments/stripe/webhook", express.raw({ type: "application/json", limit: "256kb" }), route(handleStripeWebhook));
 app.use(express.json({ limit: "32kb", strict: true }));
 
-app.post("/api/auth/signup", route(signup));
-app.post("/api/auth/verify", route(verifyAccount));
-app.post("/api/auth/resend-verification", route(resendVerification));
-app.post("/api/auth/login", route(login));
+const rateBuckets = new Map();
+function rateLimit(limit, windowMs) {
+  return (request, response, next) => {
+    const now = Date.now();
+    const key = request.ip || "unknown";
+    const hits = (rateBuckets.get(key) || []).filter((time) => now - time < windowMs);
+    if (hits.length >= limit) {
+      response.status(429).json({ error: "請稍後再試。" });
+      return;
+    }
+    hits.push(now);
+    rateBuckets.set(key, hits);
+    next();
+  };
+}
+const authLimit = rateLimit(10, 60_000);
+
+app.post("/api/auth/signup", authLimit, route(signup));
+app.post("/api/auth/verify", authLimit, route(verifyAccount));
+app.post("/api/auth/resend-verification", authLimit, route(resendVerification));
+app.post("/api/auth/login", authLimit, route(login));
 app.post("/api/auth/logout", route(logout));
 app.get("/api/auth/github", startGithubAdminLogin);
 app.get("/api/auth/github/callback", route(finishGithubAdminLogin));
@@ -88,15 +103,9 @@ app.get("/api/records/:id", requireUser, route(getReading));
 app.get("/api/transactions", requireUser, route(listTransactions));
 app.get("/api/admin/dashboard", requireUser, requireAdmin, route(getAdminDashboard));
 
-app.post("/api/calculations", route(async (request, response) => {
-  if (production && process.env.PAYWALL_ENABLED !== "false") {
-    return response.status(402).json({ error: "請登入並完成付款，以取得測算結果。" });
-  }
-  const { input, locale = "zh-TW" } = request.body || {};
-  const calculationLocale = locale === "zh-Hant" || locale === "zh-HK" ? "zh-TW" : locale;
-  const result = calculateNumerology(input, { locale: calculationLocale });
-  response.json({ locale, result });
-}));
+app.post("/api/calculations", authLimit, (_request, response) => {
+  response.status(402).json({ error: "請登入並完成付款，以取得測算結果。" });
+});
 
 app.use("/api", (_request, response) => response.status(404).json({ error: "找不到此 API 端點。" }));
 app.use("/src", express.static(resolve(root, "src"), { dotfiles: "deny" }));

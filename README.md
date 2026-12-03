@@ -1,6 +1,6 @@
 # Vekai
 
-Vekai brings the number calculator and mobile-number readings together. Visitors can preview the number calculator locally. 單個易經算 is HK$89 for one mobile number, and 整合廿易經算 is HK$390 for twenty mobile numbers. Both require a signed-in account. Without Stripe keys, those purchases are recorded as paid immediately in HKD.
+Vekai brings the number calculator and mobile-number readings together. Visitors can preview the number calculator locally. 單個易經算 is HK$89 for one mobile number, and 整合廿易經算 is HK$390 for twenty mobile numbers. Both require a signed-in account and a completed Stripe payment before the result is saved as paid.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. Outside production, sign-up marks the account verified when Resend or Twilio credentials are absent, so login works without those keys. Set `DATABASE_URL` to use PostgreSQL instead. Set `PAYWALL_ENABLED=true` only when Stripe is ready for the number calculator; the two paid readings do not call Stripe.
+Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. Outside production, sign-up marks the account verified when Resend or Twilio credentials are absent, so login works without those keys. Set `DATABASE_URL` to use PostgreSQL instead. Both paid readings open a Stripe Checkout session and stay unpaid until Stripe confirms the payment.
 
 ## Render deployment
 

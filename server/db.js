@@ -12,7 +12,7 @@ function postgresPool() {
   if (!process.env.DATABASE_URL) return null;
   return new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined,
+    ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : undefined,
     max: 10,
   });
 }

@@ -349,11 +349,9 @@ export async function resendVerification(request, response) {
   const column = identifier.type === "email" ? "email" : "phone";
   const userResult = await db.query(`select * from users where ${column} = $1`, [identifier.value]);
   const user = userResult.rows[0];
-  if (!user) throw httpError("找不到相符的帳戶。", 404);
-  const verified = identifier.type === "email" ? user.email_verified : user.phone_verified;
-  if (verified) throw httpError("此帳戶已完成驗證，請直接登入。", 409);
-  await sendCode(user, "signup");
-  response.json({ verificationRequired: true, message: "新的驗證碼已發送。" });
+  const verified = user && (identifier.type === "email" ? user.email_verified : user.phone_verified);
+  if (user && !verified) await sendCode(user, "signup");
+  response.json({ message: "若帳戶存在且尚未驗證，驗證碼已發送。" });
 }
 
 export async function verifyAccount(request, response) {
