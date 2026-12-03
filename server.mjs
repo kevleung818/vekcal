@@ -22,6 +22,7 @@ import {
   startGithubAdminLogin,
   updateProfile,
   verifyAccount,
+  ensureDemoUser,
 } from "./server/auth.js";
 import { initializeDatabase, pool } from "./server/db.js";
 
@@ -123,6 +124,7 @@ app.use((error, _request, response, _next) => {
 });
 
 await initializeDatabase();
+await ensureDemoUser();
 const server = app.listen(port, "0.0.0.0", () => {
   console.log(`Vekai is ready on port ${port}`);
 });
