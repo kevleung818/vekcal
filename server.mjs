@@ -109,9 +109,33 @@ app.post("/api/calculations", authLimit, (_request, response) => {
 
 app.use("/api", (_request, response) => response.status(404).json({ error: "找不到此 API 端點。" }));
 app.use("/src", express.static(resolve(root, "src"), { dotfiles: "deny" }));
-app.get(["/styles.css", "/manifest.webmanifest", "/favicon.svg", "/logo.png", "/service-worker.js"], (request, response, next) => {
-  if (request.path === "/service-worker.js") response.setHeader("Cache-Control", "no-cache");
-  response.sendFile(resolve(root, `.${request.path}`), (error) => {
+// Literal paths, same as index.html below. The publisher's file tracer only
+// packs names it can see statically. The old handler joined request.path, so
+// styles.css, the logo, and the other root assets were absent from /var/task
+// and the published app returned ENOENT for them.
+app.get("/styles.css", (_request, response, next) => {
+  response.sendFile(resolve(root, "styles.css"), (error) => {
+    if (error) next(error);
+  });
+});
+app.get("/manifest.webmanifest", (_request, response, next) => {
+  response.sendFile(resolve(root, "manifest.webmanifest"), (error) => {
+    if (error) next(error);
+  });
+});
+app.get("/favicon.svg", (_request, response, next) => {
+  response.sendFile(resolve(root, "favicon.svg"), (error) => {
+    if (error) next(error);
+  });
+});
+app.get("/logo.png", (_request, response, next) => {
+  response.sendFile(resolve(root, "logo.png"), (error) => {
+    if (error) next(error);
+  });
+});
+app.get("/service-worker.js", (_request, response, next) => {
+  response.setHeader("Cache-Control", "no-cache");
+  response.sendFile(resolve(root, "service-worker.js"), (error) => {
     if (error) next(error);
   });
 });
