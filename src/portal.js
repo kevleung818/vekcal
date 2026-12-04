@@ -529,6 +529,7 @@ async function handleCheckoutReturn() {
     alert("付款已取消，尚未收取費用。");
         history.replaceState(null, "", `${location.pathname}#yijing`);
   } else if (checkout === "success" && readingId) {
+    // Returning from Stripe is not proof of payment. The result stays hidden until a verified webhook marks it paid.
     history.replaceState(null, "", `${location.pathname}#result/${encodeURIComponent(readingId)}`);
     await safeRoutePage();
   }

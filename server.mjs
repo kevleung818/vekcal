@@ -3,6 +3,7 @@ import express from "express";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAdminDashboard, requireAdmin } from "./server/admin.js";
+import { checkoutAvailability } from "./server/payment-link.js";
 import {
   getReading,
   handleStripeWebhook,
@@ -56,9 +57,11 @@ app.use("/api", (_request, response, next) => {
 });
 
 app.get("/api/config", (_request, response) => {
+  const billing = checkoutAvailability({ hasDatabase: Boolean(pool) });
   response.json({
     billingRequired: true,
-    checkoutAvailable: Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
+    checkoutAvailable: billing.checkoutAvailable,
+    paymentLink: billing.paymentLink,
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
       { id: "single", name: "單個易經算", amount: 89, currency: "HKD" },

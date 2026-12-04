@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. Outside production, sign-up marks the account verified when Resend or Twilio credentials are absent, so login works without those keys. Set `DATABASE_URL` to use PostgreSQL instead. Both paid readings open a Stripe Checkout session and stay unpaid until Stripe confirms the payment.
+Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. Outside production, sign-up marks the account verified when Resend or Twilio credentials are absent, so login works without those keys. Set `DATABASE_URL` to use PostgreSQL instead. When `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_URL` are all set, both paid readings open a Stripe Checkout session at HK$89 and HK$390. Without those secrets, 單個易經算 uses Kevin's public Stripe test Payment Link, which charges US$5.18 for the Stripe product「易經數」. That one link cannot pay 整合廿易經算. A reading stays unpaid until a verified Stripe webhook confirms the payment. Opening the success URL in the browser does not mark it paid.
 
 ## Render deployment
 
@@ -24,11 +24,12 @@ Create a Render Web Service from this repository and a Render PostgreSQL databas
 - `ADMIN_EMAILS` as a comma-separated allowlist of administrator account email addresses
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` from a GitHub OAuth App with callback URL `<APP_URL>/api/auth/github/callback`
 - `PAYWALL_ENABLED=true`
-- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` from Stripe (test keys first)
+- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` from Stripe (test keys first), required to charge both catalog prices and to confirm payment
+- `STRIPE_PAYMENT_LINK_URL` optional. When the Checkout secrets above are absent, the default is Kevin's test link `https://buy.stripe.com/test_dRm3cw3Mu4j8eoIcOC67S00` (單個易經算 only, Stripe product「易經數」, US$5.18). `STRIPE_PAYMENT_LINK_AMOUNT` must match what that link actually charges or the webhook will reject it
 - `RESEND_API_KEY` and `EMAIL_FROM` for email verification
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for mobile verification
 
-The database schema is applied on server startup. 單個易經算 is HK$89 and 整合廿易經算 is HK$390; both are stored as paid HKD transactions. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired` if the number calculator uses Checkout.
+The database schema is applied on server startup. 單個易經算 is HK$89 and 整合廿易經算 is HK$390 when Stripe Checkout is configured; both are stored as HKD transactions. The test Payment Link stores the amount Stripe actually charges (US$5.18 for 單個易經算) so a later webhook can match it. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. Payment Link checkouts are correlated with `client_reference_id` (the payment id). A Payment Link URL cannot set per-payment metadata. Do not invent `STRIPE_WEBHOOK_SECRET`; without it, payment cannot be confirmed.
 
 Stripe Checkout hosts card entry for that calculator; Vekai never receives or stores card details. Do not put credentials in the repository or browser code.
 
