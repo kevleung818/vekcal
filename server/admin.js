@@ -31,7 +31,7 @@ export async function getAdminDashboard(_request, response) {
          (select count(*)::int from readings) as total_readings,
          (select count(*)::int from readings where status = 'paid') as paid_readings,
          (select count(*)::int from payments where status = 'pending') as pending_payments,
-         (select coalesce(sum(amount), 0)::bigint from payments where status = 'paid') as paid_amount`,
+         (select coalesce(sum(amount), 0)::bigint from payments where status = 'paid' and lower(currency) = 'hkd') as paid_amount`,
     ),
     db.query(
       `select id, display_name, email, phone, created_at

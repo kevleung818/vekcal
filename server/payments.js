@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 import Stripe from "stripe";
 import { requireDatabase } from "./db.js";
 import { calculateNumerology } from "./calculation-service.js";
+import {
+  checkoutSessionMatchesPayment,
+  paymentLinkCheckoutUrl,
+  planCheckout,
+  shouldFulfillCheckoutSession,
+} from "./payment-link.js";
 import { buildBundleReading, buildSingleReading, PRODUCT_PRICES } from "./reading-products.js";
 
 const VALID_LOCALES = new Set(["en", "zh", "zh-TW", "zh-Hant", "zh-HK"]);
@@ -39,7 +45,7 @@ export function buildReadingResult(service, input, locale) {
   throw httpError("請選擇有效的測算服務。", 400);
 }
 
-async function saveReading({ userId, service, locale, result, status, amount, paymentStatus }) {
+async function saveReading({ userId, service, locale, result, status, amount, currency = "hkd", paymentStatus }) {
   const db = requireDatabase();
   const readingId = crypto.randomUUID();
   const paymentId = crypto.randomUUID();
@@ -52,8 +58,8 @@ async function saveReading({ userId, service, locale, result, status, amount, pa
     );
     await client.query(
       `insert into payments (id, user_id, reading_id, amount, currency, product, status, paid_at)
-       values ($1, $2, $3, $4, 'hkd', $5, $6, $7)`,
-      [paymentId, userId, readingId, amount, service, paymentStatus, paymentStatus === "paid" ? new Date() : null],
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [paymentId, userId, readingId, amount, String(currency).toLowerCase(), service, paymentStatus, paymentStatus === "paid" ? new Date() : null],
     );
     await client.query("commit");
   } catch (error) {
@@ -72,18 +78,51 @@ export async function createCheckout(request, response) {
   if (!price) throw httpError("請選擇有效的測算服務。", 400);
   const locale = String(request.body?.locale ?? "zh-TW");
   const result = buildReadingResult(service, request.body?.input, locale);
-  const stripe = stripeClient();
+  const plan = planCheckout(service);
+  if (!plan.ok) throw httpError(plan.message, plan.status);
   const { readingId, paymentId } = await saveReading({
     userId: request.user.id,
     service,
     locale,
     result,
     status: "pending",
-    amount: price.amount,
+    amount: plan.amount,
+    currency: plan.currency,
     paymentStatus: "pending",
   });
 
+  if (plan.method === "payment_link") {
+    try {
+      const checkoutUrl = paymentLinkCheckoutUrl(plan.url, {
+        clientReferenceId: paymentId,
+        email: request.user.email,
+      });
+      response.status(201).json({
+        checkoutUrl,
+        readingId,
+        amount: plan.amount,
+        currency: plan.currency.toUpperCase(),
+        service,
+        paymentLink: {
+          service: plan.service,
+          productName: plan.productName,
+          amount: plan.amount,
+          currency: plan.currency.toUpperCase(),
+          catalogAmount: plan.catalogAmount,
+          catalogCurrency: plan.catalogCurrency,
+          note: plan.note,
+        },
+      });
+    } catch (error) {
+      await db.query("update payments set status = 'failed' where id = $1", [paymentId]);
+      await db.query("update readings set status = 'failed', result = '{}'::jsonb where id = $1", [readingId]);
+      throw error;
+    }
+    return;
+  }
+
   try {
+    const stripe = stripeClient();
     const baseUrl = process.env.APP_URL.replace(/\/$/, "");
     const checkout = await stripe.checkout.sessions.create({
       mode: "payment",
@@ -93,8 +132,8 @@ export async function createCheckout(request, response) {
       line_items: [{
         quantity: 1,
         price_data: {
-          currency: "hkd",
-          unit_amount: price.amount,
+          currency: plan.currency,
+          unit_amount: plan.amount,
           product_data: { name: `Vekai ${price.label}` },
         },
       }],
@@ -103,7 +142,7 @@ export async function createCheckout(request, response) {
       cancel_url: `${baseUrl}/?checkout=cancel&readingId=${readingId}#${service}`,
     });
     await db.query("update payments set stripe_checkout_session_id = $1 where id = $2", [checkout.id, paymentId]);
-    response.status(201).json({ checkoutUrl: checkout.url, readingId, amount: price.amount, currency: "HKD" });
+    response.status(201).json({ checkoutUrl: checkout.url, readingId, amount: plan.amount, currency: plan.currency.toUpperCase() });
   } catch (error) {
     await db.query("update payments set status = 'failed' where id = $1", [paymentId]);
     await db.query("update readings set status = 'failed', result = '{}'::jsonb where id = $1", [readingId]);
@@ -111,45 +150,68 @@ export async function createCheckout(request, response) {
   }
 }
 
-export async function handleStripeWebhook(request, response) {
-  const stripe = stripeClient();
-  let event;
+function constructStripeEvent(request) {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw httpError("付款通知尚未設定，無法確認付款。", 503);
   try {
-    event = stripe.webhooks.constructEvent(
+    return Stripe.webhooks.constructEvent(
       request.body,
       request.headers["stripe-signature"],
-      process.env.STRIPE_WEBHOOK_SECRET,
+      secret,
     );
   } catch {
     throw httpError("付款通知驗證失敗。", 400);
   }
+}
+
+async function lockPaymentForSession(client, session) {
+  if (session?.id) {
+    const bySession = await client.query(
+      "select * from payments where stripe_checkout_session_id = $1 for update",
+      [session.id],
+    );
+    if (bySession.rows[0]) return bySession.rows[0];
+  }
+  // Checkout Sessions put the user id in client_reference_id and the payment id in metadata.
+  // Payment Links can only pass client_reference_id, which we set to the payment id.
+  if (session?.client_reference_id && !session?.metadata?.payment_id) {
+    const byReference = await client.query(
+      "select * from payments where id = $1 for update",
+      [session.client_reference_id],
+    );
+    if (byReference.rows[0]) return byReference.rows[0];
+  }
+  return null;
+}
+
+export async function handleStripeWebhook(request, response) {
+  const event = constructStripeEvent(request);
 
   const session = event.data?.object;
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-    if (session?.payment_status === "paid") {
+    if (shouldFulfillCheckoutSession(session)) {
       const db = requireDatabase();
       const client = await db.connect();
       try {
         await client.query("begin");
-        const payment = await client.query(
-          "select * from payments where stripe_checkout_session_id = $1 for update",
-          [session.id],
-        );
-        const row = payment.rows[0];
+        const row = await lockPaymentForSession(client, session);
         if (!row) throw httpError("付款紀錄尚未準備完成，請重新傳送通知。", 503);
-        if (
-          session.metadata?.payment_id !== row.id
-          || session.metadata?.user_id !== row.user_id
-          || session.amount_total !== row.amount
-          || session.currency?.toLowerCase() !== row.currency
-        ) {
+        if (!checkoutSessionMatchesPayment(session, row)) {
           throw httpError("付款工作階段與付款紀錄不符。", 400);
         }
         if (row.status !== "paid") {
           await client.query(
-            `update payments set status = 'paid', stripe_payment_intent_id = $1, paid_at = coalesce(paid_at, now())
-             where id = $2 and status <> 'paid'`,
-            [typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null, row.id],
+            `update payments
+               set status = 'paid',
+                   stripe_checkout_session_id = coalesce(stripe_checkout_session_id, $1),
+                   stripe_payment_intent_id = $2,
+                   paid_at = coalesce(paid_at, now())
+             where id = $3 and status <> 'paid'`,
+            [
+              session.id,
+              typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null,
+              row.id,
+            ],
           );
           await client.query("update readings set status = 'paid' where id = $1", [row.reading_id]);
         }
@@ -162,16 +224,32 @@ export async function handleStripeWebhook(request, response) {
       }
     }
   } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
-    await requireDatabase().query(
-      `update payments set status = $1 where stripe_checkout_session_id = $2 and status = 'pending'`,
-      [event.type === "checkout.session.expired" ? "expired" : "failed", session?.id],
-    );
-    await requireDatabase().query(
-      `update readings set status = 'failed', result = '{}'::jsonb where id = (
-        select reading_id from payments where stripe_checkout_session_id = $1
-      ) and status = 'pending'`,
-      [session?.id],
-    );
+    const status = event.type === "checkout.session.expired" ? "expired" : "failed";
+    const db = requireDatabase();
+    if (session?.id) {
+      await db.query(
+        `update payments set status = $1 where stripe_checkout_session_id = $2 and status = 'pending'`,
+        [status, session.id],
+      );
+      await db.query(
+        `update readings set status = 'failed', result = '{}'::jsonb where id = (
+          select reading_id from payments where stripe_checkout_session_id = $1
+        ) and status = 'pending'`,
+        [session.id],
+      );
+    }
+    if (session?.client_reference_id && !session?.metadata?.payment_id) {
+      await db.query(
+        `update payments set status = $1 where id = $2 and status = 'pending'`,
+        [status, session.client_reference_id],
+      );
+      await db.query(
+        `update readings set status = 'failed', result = '{}'::jsonb where id = (
+          select reading_id from payments where id = $1
+        ) and status = 'pending'`,
+        [session.client_reference_id],
+      );
+    }
   }
   response.json({ received: true });
 }
