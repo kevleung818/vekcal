@@ -329,7 +329,9 @@ export async function signup(request, response) {
   const providersReady = identifier.type === "email"
     ? Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
     : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
-  if (process.env.NODE_ENV !== "production" && !providersReady) {
+  // Default is unverified, including when NODE_ENV is unset. Tests opt in with
+  // VEKAI_TEST_AUTO_VERIFY=1. Production ignores that flag.
+  if (process.env.VEKAI_TEST_AUTO_VERIFY === "1" && process.env.NODE_ENV !== "production" && !providersReady) {
     await db.query(
       "update users set email_verified = true, phone_verified = true where id = $1",
       [id],
