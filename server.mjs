@@ -161,7 +161,7 @@ app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;
   if (status >= 500) console.error("Request failed:", error);
   response.status(status).json({
-    error: status >= 500 && production ? "目前無法完成此操作，請稍後再試。" : error.message,
+    error: status >= 500 && production && !error.expose ? "目前無法完成此操作，請稍後再試。" : error.message,
   });
 });
 

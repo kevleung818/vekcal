@@ -80,24 +80,18 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const emailResponse = responseStub();
     await assert.rejects(
       () => signup(signupBody("unverified@example.com"), emailResponse),
-      (error) => error.status === 503,
+      (error) => error.status === 503 && error.expose === true,
     );
-    const emailUser = await userRow("email", "unverified@example.com");
-    assert.equal(emailUser.email_verified, 0);
-    assert.equal(emailUser.phone_verified, 0);
-    assert.equal(await sessionCount(emailUser.id), 0);
+    assert.equal(await userRow("email", "unverified@example.com"), undefined);
     assert.equal(emailResponse.headers["Set-Cookie"], undefined);
 
     process.env.VEKAI_TEST_AUTO_VERIFY = "true";
     const phoneResponse = responseStub();
     await assert.rejects(
       () => signup(signupBody("+85291234567"), phoneResponse),
-      (error) => error.status === 503,
+      (error) => error.status === 503 && /Twilio/.test(error.message),
     );
-    const phoneUser = await userRow("phone", "+85291234567");
-    assert.equal(phoneUser.email_verified, 0);
-    assert.equal(phoneUser.phone_verified, 0);
-    assert.equal(await sessionCount(phoneUser.id), 0);
+    assert.equal(await userRow("phone", "+85291234567"), undefined);
     assert.equal(phoneResponse.headers["Set-Cookie"], undefined);
 
     process.env.NODE_ENV = "production";
@@ -107,10 +101,7 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
       () => signup(signupBody("production-flag@example.com"), productionResponse),
       (error) => error.status === 503,
     );
-    const productionUser = await userRow("email", "production-flag@example.com");
-    assert.equal(productionUser.email_verified, 0);
-    assert.equal(productionUser.phone_verified, 0);
-    assert.equal(await sessionCount(productionUser.id), 0);
+    assert.equal(await userRow("email", "production-flag@example.com"), undefined);
     assert.equal(productionResponse.headers["Set-Cookie"], undefined);
 
     process.env.NODE_ENV = "development";
