@@ -9,6 +9,7 @@ const VALID_LOCALES = new Set(["en", "zh", "zh-TW", "zh-Hant", "zh-HK"]);
 function httpError(message, status) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 

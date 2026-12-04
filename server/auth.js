@@ -18,6 +18,7 @@ const GENDER_IDENTITIES = new Set([
 function httpError(message, status) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
@@ -314,6 +315,20 @@ export async function signup(request, response) {
     throw httpError("請選擇有效的性別認同選項。", 400);
   }
   const passwordHash = await hashPassword(request.body?.password);
+  const providersReady = identifier.type === "email"
+    ? Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
+    : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+  const autoVerify = process.env.VEKAI_TEST_AUTO_VERIFY === "1"
+    && process.env.NODE_ENV !== "production"
+    && !providersReady;
+  if (!providersReady && !autoVerify) {
+    throw httpError(
+      identifier.type === "email"
+        ? "電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。"
+        : "手機驗證尚未設定，請在部署環境設定 Twilio 憑證。",
+      503,
+    );
+  }
   const id = crypto.randomUUID();
   try {
     await db.query(
@@ -326,12 +341,9 @@ export async function signup(request, response) {
     throw error;
   }
   const user = { id, email: identifier.type === "email" ? identifier.value : null, phone: identifier.type === "phone" ? identifier.value : null };
-  const providersReady = identifier.type === "email"
-    ? Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
-    : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
   // Default is unverified, including when NODE_ENV is unset. Tests opt in with
   // VEKAI_TEST_AUTO_VERIFY=1. Production ignores that flag.
-  if (process.env.VEKAI_TEST_AUTO_VERIFY === "1" && process.env.NODE_ENV !== "production" && !providersReady) {
+  if (autoVerify) {
     await db.query(
       "update users set email_verified = true, phone_verified = true where id = $1",
       [id],
