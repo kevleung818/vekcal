@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. Outside production, sign-up marks the account verified when Resend or Twilio credentials are absent, so login works without those keys. Set `DATABASE_URL` to use PostgreSQL instead. Both paid readings open a Stripe Checkout session and stay unpaid until Stripe confirms the payment.
+Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. A new account stays unverified and has no session until its email or SMS code is confirmed. Resend or Twilio has to be configured to send that code. Set `DATABASE_URL` to use PostgreSQL instead. Both paid readings open a Stripe Checkout session and stay unpaid until Stripe confirms the payment.
 
 ## Render deployment
 

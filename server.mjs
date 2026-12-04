@@ -23,6 +23,14 @@ import {
   verifyAccount,
 } from "./server/auth.js";
 import { initializeDatabase, pool } from "./server/db.js";
+import {
+  AUTH_RATE_LIMIT,
+  CHECKOUT_SOCKET_RATE_LIMIT,
+  CHECKOUT_USER_RATE_LIMIT,
+  createRateLimit,
+  socketRateLimitKey,
+  userRateLimitKey,
+} from "./server/rate-limit.js";
 
 const app = express();
 const root = resolve(fileURLToPath(new URL(".", import.meta.url)));
@@ -31,11 +39,27 @@ const production = process.env.NODE_ENV === "production";
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self'",
+  "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+].join("; ");
+
 app.use((_request, response, next) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   response.setHeader("X-Frame-Options", "DENY");
   response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  response.setHeader("Content-Security-Policy", contentSecurityPolicy);
   if (production) response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
 });
@@ -44,10 +68,9 @@ function route(handler) {
   return (request, response, next) => Promise.resolve(handler(request, response)).catch(next);
 }
 
-app.get("/health", route(async (_request, response) => {
-  if (pool) await pool.query("select 1");
-  response.json({ status: "ok", database: pool ? "connected" : "not-configured" });
-}));
+app.get("/health", (_request, response) => {
+  response.json({ status: "ok" });
+});
 
 app.use("/api", (_request, response, next) => {
   response.setHeader("Cache-Control", "no-store");
@@ -71,22 +94,9 @@ app.get("/api/config", (_request, response) => {
 app.post("/api/payments/stripe/webhook", express.raw({ type: "application/json", limit: "256kb" }), route(handleStripeWebhook));
 app.use(express.json({ limit: "32kb", strict: true }));
 
-const rateBuckets = new Map();
-function rateLimit(limit, windowMs) {
-  return (request, response, next) => {
-    const now = Date.now();
-    const key = request.ip || "unknown";
-    const hits = (rateBuckets.get(key) || []).filter((time) => now - time < windowMs);
-    if (hits.length >= limit) {
-      response.status(429).json({ error: "請稍後再試。" });
-      return;
-    }
-    hits.push(now);
-    rateBuckets.set(key, hits);
-    next();
-  };
-}
-const authLimit = rateLimit(10, 60_000);
+const authLimit = createRateLimit(AUTH_RATE_LIMIT);
+const checkoutSocketLimit = createRateLimit({ ...CHECKOUT_SOCKET_RATE_LIMIT, keyFor: socketRateLimitKey });
+const checkoutUserLimit = createRateLimit({ ...CHECKOUT_USER_RATE_LIMIT, keyFor: userRateLimitKey });
 
 app.post("/api/auth/signup", authLimit, route(signup));
 app.post("/api/auth/verify", authLimit, route(verifyAccount));
@@ -97,7 +107,7 @@ app.get("/api/auth/github", startGithubAdminLogin);
 app.get("/api/auth/github/callback", route(finishGithubAdminLogin));
 app.get("/api/me", optionalUser, (request, response) => response.json({ user: request.user }));
 app.patch("/api/profile", requireUser, route(updateProfile));
-app.post("/api/billing/checkout", requireUser, route(createCheckout));
+app.post("/api/billing/checkout", checkoutSocketLimit, requireUser, checkoutUserLimit, route(createCheckout));
 app.get("/api/records", requireUser, route(listReadings));
 app.get("/api/records/:id", requireUser, route(getReading));
 app.get("/api/transactions", requireUser, route(listTransactions));
