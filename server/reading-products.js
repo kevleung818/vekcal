@@ -9,6 +9,7 @@ export const PRODUCT_PRICES = {
 function httpError(message, status) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
