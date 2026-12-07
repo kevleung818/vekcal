@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
+import { Resend } from "resend";
 import { pool, requireDatabase } from "./db.js";
 import { isAdminEmail } from "./admin.js";
 
@@ -225,7 +226,7 @@ async function sendCode(user, purpose) {
   );
 
   try {
-    if (contactType === "email") await sendEmailCode(contact, code);
+    if (contactType === "email") await sendEmailCode(contact, code, `${purpose}-verification/${challengeId}`);
     else await sendSmsCode(contact, code);
   } catch (error) {
     await db.query("delete from verification_challenges where id = $1", [challengeId]);
@@ -233,24 +234,51 @@ async function sendCode(user, purpose) {
   }
 }
 
-async function sendEmailCode(email, code) {
+function retryDelayMs(attempt, headers) {
+  const header = headers?.["retry-after"] ?? headers?.["Retry-After"];
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds)) return Math.min(Math.max(seconds, 0) * 1000, 30_000);
+    const when = Date.parse(header);
+    if (!Number.isNaN(when)) return Math.min(Math.max(when - Date.now(), 0), 30_000);
+  }
+  return (2 ** attempt) * 1000;
+}
+
+function canRetryEmail(error) {
+  const status = error?.statusCode;
+  if (status === 429 || (typeof status === "number" && status >= 500)) return true;
+  return status == null && (error?.name === "application_error" || error?.name === "internal_server_error");
+}
+
+async function sendEmailCode(email, code, idempotencyKey) {
   if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
     throw httpError("電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。", 503);
   }
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
-      to: [email],
-      subject: "Vekai 帳戶驗證碼",
-      text: `Vekai 帳戶驗證碼：${code}。此驗證碼將於 10 分鐘後失效。`,
-    }),
-  });
-  if (!response.ok) throw httpError("無法發送驗證電郵，請稍後再試。", 502);
+  const resend = new Resend(process.env.RESEND_API_KEY);
+  const payload = {
+    from: process.env.EMAIL_FROM,
+    to: [email],
+    subject: "Vekai 帳戶驗證碼",
+    text: `Vekai 帳戶驗證碼：${code}。此驗證碼將於 10 分鐘後失效。`,
+  };
+  for (let attempt = 0; attempt <= 3; attempt += 1) {
+    let result;
+    try {
+      result = await resend.emails.send(payload, { idempotencyKey });
+    } catch (error) {
+      if (attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt)));
+      continue;
+    }
+    if (!result.error) {
+      console.info(`Resend verification email ${result.data.id}`);
+      return;
+    }
+    if (!canRetryEmail(result.error) || attempt === 3) break;
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, result.headers)));
+  }
+  throw httpError("無法發送驗證電郵，請稍後再試。", 502);
 }
 
 async function sendSmsCode(phone, code) {

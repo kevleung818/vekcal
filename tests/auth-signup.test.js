@@ -117,11 +117,12 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.equal(await sessionCount(optedUser.id), 1);
 
     process.env.RESEND_API_KEY = "test-key";
-    process.env.EMAIL_FROM = "verify@example.com";
+    process.env.EMAIL_FROM = "Vekai <vek@vekcompany.com>";
     const calls = [];
-    globalThis.fetch = async (url) => {
-      calls.push(String(url));
-      return new Response("no", { status: 500 });
+    globalThis.fetch = async (url, init) => {
+      const headers = new Headers(init?.headers);
+      calls.push({ url: String(url), idempotencyKey: headers.get("Idempotency-Key"), body: init?.body });
+      return new Response("no", { status: 500, headers: { "retry-after": "0" } });
     };
     const configured = responseStub();
     await assert.rejects(
@@ -133,7 +134,26 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.equal(configuredUser.phone_verified, 0);
     assert.equal(await sessionCount(configuredUser.id), 0);
     assert.equal(configured.headers["Set-Cookie"], undefined);
-    assert.ok(calls.some((url) => url.includes("api.resend.com")));
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every((call) => call.url.includes("https://api.resend.com/emails")));
+    assert.ok(calls.every((call) => call.idempotencyKey.startsWith("signup-verification/")));
+    assert.equal(new Set(calls.map((call) => call.idempotencyKey)).size, 1);
+    assert.match(calls[0].body, /Vekai <vek@vekcompany.com>/);
+
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      sent.push(new Headers(init?.headers).get("Idempotency-Key"));
+      return Response.json({ id: "email_test_1" });
+    };
+    const delivered = responseStub();
+    await signup(signupBody("delivered@example.com"), delivered);
+    const deliveredUser = await userRow("email", "delivered@example.com");
+    assert.equal(delivered.statusCode, 201);
+    assert.equal(delivered.body.verificationRequired, true);
+    assert.equal(deliveredUser.email_verified, 0);
+    assert.equal(await sessionCount(deliveredUser.id), 0);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /^signup-verification\//);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
