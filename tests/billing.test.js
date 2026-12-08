@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReadingResult } from "../server/payments.js";
+import { buildReadingResult, publicBaseUrl } from "../server/payments.js";
 
 test("saved number-reading results omit the original digit sequence", () => {
   const reading = buildReadingResult("numerology", { input: "13800138000" }, "en");
@@ -27,6 +27,25 @@ test("twenty mobile numbers each get a reading", () => {
   assert.equal(reading.readings.length, 20);
   assert.equal(reading.readings[0].mobile, "61234500");
   assert.ok(reading.readings[19].result.summary);
+});
+
+test("checkout returns to the address that served the page when APP_URL is empty", () => {
+  const previous = process.env.APP_URL;
+  delete process.env.APP_URL;
+  const request = {
+    protocol: "https",
+    get(name) {
+      if (name === "host") return "vekai.example";
+      if (name === "x-forwarded-proto") return "https";
+      return "";
+    },
+  };
+  try {
+    assert.equal(publicBaseUrl(request), "https://vekai.example");
+  } finally {
+    if (previous === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = previous;
+  }
 });
 
 test("invalid service inputs are rejected before checkout", () => {

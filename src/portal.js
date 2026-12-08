@@ -529,6 +529,17 @@ async function handleCheckoutReturn() {
     alert("付款已取消，尚未收取費用。");
         history.replaceState(null, "", `${location.pathname}#yijing`);
   } else if (checkout === "success" && readingId) {
+    const sessionId = params.get("session_id");
+    if (sessionId) {
+      try {
+        await api("/api/billing/confirm", {
+          method: "POST",
+          body: JSON.stringify({ readingId, sessionId }),
+        });
+      } catch (error) {
+        console.error("Stripe payment could not be confirmed.", error);
+      }
+    }
     history.replaceState(null, "", `${location.pathname}#result/${encodeURIComponent(readingId)}`);
     await safeRoutePage();
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "vekai-cal-v24";
+const CACHE_NAME = "vekai-cal-v25";
 const APP_SHELL = [
   "./",
   "./index.html",

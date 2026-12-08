@@ -14,10 +14,20 @@ function httpError(message, status) {
 }
 
 function stripeClient() {
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.APP_URL) {
-    throw httpError("付款服務尚未設定，請確認 Stripe 金鑰及 APP_URL。", 503);
+  if (!process.env.STRIPE_SECRET_KEY) {
+    throw httpError("付款服務尚未設定，請在 .env 設定 STRIPE_SECRET_KEY。", 503);
   }
   return new Stripe(process.env.STRIPE_SECRET_KEY);
+}
+
+export function publicBaseUrl(request) {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  const forwarded = request.get("x-forwarded-proto");
+  const proto = (forwarded ? forwarded.split(",")[0].trim() : request.protocol) || "https";
+  const host = request.get("host");
+  if (!host) throw httpError("付款服務尚未設定，請在 .env 設定 APP_URL。", 503);
+  return `${proto}://${host}`;
 }
 
 function cleanNumerologyResult(result) {
@@ -85,7 +95,7 @@ export async function createCheckout(request, response) {
   });
 
   try {
-    const baseUrl = process.env.APP_URL.replace(/\/$/, "");
+    const baseUrl = publicBaseUrl(request);
     const checkout = await stripe.checkout.sessions.create({
       mode: "payment",
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
@@ -112,7 +122,67 @@ export async function createCheckout(request, response) {
   }
 }
 
+function sessionMatchesPayment(session, row) {
+  return session.metadata?.payment_id === row.id
+    && session.metadata?.user_id === row.user_id
+    && session.metadata?.reading_id === row.reading_id
+    && session.amount_total === row.amount
+    && session.currency?.toLowerCase() === row.currency;
+}
+
+async function markPaymentPaid(row, session) {
+  const db = requireDatabase();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const locked = await client.query("select * from payments where id = $1 for update", [row.id]);
+    const current = locked.rows[0];
+    if (!current) throw httpError("付款紀錄尚未準備完成，請重新傳送通知。", 503);
+    if (!sessionMatchesPayment(session, current)) throw httpError("付款工作階段與付款紀錄不符。", 400);
+    if (current.status !== "paid") {
+      await client.query(
+        `update payments set status = 'paid', stripe_checkout_session_id = $1, stripe_payment_intent_id = $2, paid_at = coalesce(paid_at, now())
+         where id = $3 and status <> 'paid'`,
+        [
+          session.id,
+          typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null,
+          current.id,
+        ],
+      );
+      await client.query("update readings set status = 'paid' where id = $1", [current.reading_id]);
+    }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function confirmCheckout(request, response) {
+  const readingId = String(request.body?.readingId ?? "");
+  const sessionId = String(request.body?.sessionId ?? "");
+  if (!readingId || !sessionId.startsWith("cs_")) throw httpError("付款工作階段無效。", 400);
+  const payment = await requireDatabase().query(
+    "select * from payments where reading_id = $1 and user_id = $2",
+    [readingId, request.user.id],
+  );
+  const row = payment.rows[0];
+  if (!row) throw httpError("找不到付款紀錄。", 404);
+  if (row.stripe_checkout_session_id && row.stripe_checkout_session_id !== sessionId) {
+    throw httpError("付款工作階段與付款紀錄不符。", 400);
+  }
+  if (row.status !== "paid") {
+    const session = await stripeClient().checkout.sessions.retrieve(sessionId);
+    if (session.payment_status !== "paid") throw httpError("付款尚未完成。", 402);
+    await markPaymentPaid(row, session);
+  }
+  response.json({ readingId, status: "paid" });
+}
+
 export async function handleStripeWebhook(request, response) {
+  if (!process.env.STRIPE_WEBHOOK_SECRET) throw httpError("付款通知尚未設定。", 503);
   const stripe = stripeClient();
   let event;
   try {
@@ -138,14 +208,7 @@ export async function handleStripeWebhook(request, response) {
         );
         const row = payment.rows[0];
         if (!row) throw httpError("付款紀錄尚未準備完成，請重新傳送通知。", 503);
-        if (
-          session.metadata?.payment_id !== row.id
-          || session.metadata?.user_id !== row.user_id
-          || session.amount_total !== row.amount
-          || session.currency?.toLowerCase() !== row.currency
-        ) {
-          throw httpError("付款工作階段與付款紀錄不符。", 400);
-        }
+        if (!sessionMatchesPayment(session, row)) throw httpError("付款工作階段與付款紀錄不符。", 400);
         if (row.status !== "paid") {
           await client.query(
             `update payments set status = 'paid', stripe_payment_intent_id = $1, paid_at = coalesce(paid_at, now())

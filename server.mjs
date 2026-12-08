@@ -8,6 +8,7 @@ import {
   handleStripeWebhook,
   listReadings,
   listTransactions,
+  confirmCheckout,
   createCheckout,
 } from "./server/payments.js";
 import {
@@ -81,7 +82,7 @@ app.use("/api", (_request, response, next) => {
 app.get("/api/config", (_request, response) => {
   response.json({
     billingRequired: true,
-    checkoutAvailable: Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
+    checkoutAvailable: Boolean(pool && process.env.STRIPE_SECRET_KEY),
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
       { id: "single", name: "單個易經算", amount: 89, currency: "HKD" },
@@ -108,6 +109,7 @@ app.get("/api/auth/github/callback", route(finishGithubAdminLogin));
 app.get("/api/me", optionalUser, (request, response) => response.json({ user: request.user }));
 app.patch("/api/profile", requireUser, route(updateProfile));
 app.post("/api/billing/checkout", checkoutSocketLimit, requireUser, checkoutUserLimit, route(createCheckout));
+app.post("/api/billing/confirm", requireUser, route(confirmCheckout));
 app.get("/api/records", requireUser, route(listReadings));
 app.get("/api/records/:id", requireUser, route(getReading));
 app.get("/api/transactions", requireUser, route(listTransactions));

@@ -14,21 +14,17 @@ npm run dev
 
 Open [http://localhost:4173](http://localhost:4173). The number preview works immediately. Account creation uses a local SQLite file at `data/vekai.sqlite` when `DATABASE_URL` is empty, and applies its schema on startup. A new account stays unverified and has no session until its email or SMS code is confirmed. Resend or Twilio has to be configured to send that code. Set `DATABASE_URL` to use PostgreSQL instead. Both paid readings open a Stripe Checkout session and stay unpaid until Stripe confirms the payment.
 
-## Render deployment
+## Grok Build
 
-Create a Render Web Service from this repository and a Render PostgreSQL database. Set the following on the web service:
+Launch the site from this project. Grok provides PostgreSQL because `cursor-app.json` sets `"database": "postgres"`. Put secrets in `.env` in this folder (it is not committed):
 
-- `NODE_ENV=production`
-- `APP_URL=https://<your-render-domain>`
-- `DATABASE_URL` from the Render PostgreSQL connection string
-- `ADMIN_EMAILS` as a comma-separated allowlist of administrator account email addresses
-- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` from a GitHub OAuth App with callback URL `<APP_URL>/api/auth/github/callback`
-- `PAYWALL_ENABLED=true`
-- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` from Stripe (test keys first)
-- `RESEND_API_KEY` (sending-only key for vekcompany.com) and `EMAIL_FROM=Vekai <vek@vekcompany.com>` for email verification
-- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for mobile verification
+- `STRIPE_SECRET_KEY` so a signed-in user can pay
+- `RESEND_API_KEY` and `EMAIL_FROM=Vekai <vek@vekcompany.com>` so email signup can send a code
+- `STRIPE_WEBHOOK_SECRET` when a Stripe webhook is pointed at `/api/payments/stripe/webhook`
 
-The database schema is applied on server startup. 單個易經算 is HK$89 and 整合廿易經算 is HK$390; both are stored as paid HKD transactions. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired` if the number calculator uses Checkout.
+Leave `APP_URL` empty unless the public address is fixed. Checkout returns to the address that served the page. The browser sends the mobile numbers to `/api/billing/checkout`. The server calculates the reading, opens Stripe, and shows the result only after Stripe reports the payment as paid. A return from Checkout confirms the session immediately; the webhook is a second confirmation.
+
+單個易經算 is HK$89 and 整合廿易經算 is HK$390. The database schema is applied on server startup.
 
 Stripe Checkout hosts card entry for that calculator; Vekai never receives or stores card details. Do not put credentials in the repository or browser code.
 

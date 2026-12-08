@@ -112,12 +112,19 @@ function openLocalDatabase() {
 }
 
 function requireLocalSqlite() {
+  let sqlite;
   try {
-    return process.getBuiltinModule("node:sqlite");
+    sqlite = process.getBuiltinModule("node:sqlite");
   } catch (error) {
     error.status = 503;
     throw error;
   }
+  if (!sqlite?.DatabaseSync) {
+    const error = new Error(`Vekai needs Node.js 22 or newer. This terminal is running ${process.version}. Run: nvm use 22`);
+    error.status = 503;
+    throw error;
+  }
+  return sqlite;
 }
 
 const postgres = postgresPool();
