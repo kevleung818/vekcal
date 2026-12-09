@@ -22,7 +22,7 @@ const copy = {
     buy: "前往安全付款 · HKD 81",
     login: "登入",
     setup: "建立帳戶",
-    identifier: "電子郵件或手機號碼（含國碼）",
+    identifier: "電子郵件或 8 位香港手機號碼",
     password: "密碼（至少 12 個字元）",
     displayName: "顯示名稱（選填）",
     gender: "性別認同（選填）",

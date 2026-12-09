@@ -95,12 +95,18 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const wrong = responseStub();
     await assert.rejects(
       () => login({ body: { identifier: "local@example.com", password: "wrong-password-value" } }, wrong),
-      (error) => error.status === 401 && error.message === "電子郵件、手機號碼或密碼不正確。",
+      (error) => error.status === 401 && error.message === "密碼不正確。",
     );
     const signedIn = responseStub();
     await login({ body: { identifier: "local@example.com", password: "correct-horse-battery" } }, signedIn);
     assert.equal(signedIn.body.user.email, "local@example.com");
     assert.match(signedIn.headers["Set-Cookie"], /vekai_session=/);
+    const phoneSignup = responseStub();
+    await signup(signupBody("98070001"), phoneSignup);
+    assert.equal((await userRow("phone", "+85298070001")).phone, "+85298070001");
+    const phoneLogin = responseStub();
+    await login({ body: { identifier: "+852 9807-0001", password: "correct-horse-battery" } }, phoneLogin);
+    assert.equal(phoneLogin.body.user.phone, "+85298070001");
     delete process.env.PAYWALL_ENABLED;
 
     process.env.VEKAI_TEST_AUTO_VERIFY = "true";

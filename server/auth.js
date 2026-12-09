@@ -27,10 +27,14 @@ function normalizeIdentifier(value) {
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
     return { type: "email", value: identifier.toLowerCase() };
   }
-  if (/^\+[1-9]\d{7,14}$/.test(identifier)) {
-    return { type: "phone", value: identifier };
+  const compact = identifier.replace(/[\s()-]/g, "");
+  let phone = compact;
+  if (/^852\d{8}$/.test(phone)) phone = `+${phone}`;
+  else if (/^\d{8}$/.test(phone)) phone = `+852${phone}`;
+  if (/^\+[1-9]\d{7,14}$/.test(phone)) {
+    return { type: "phone", value: phone };
   }
-  throw httpError("請輸入有效的電子郵件或國際手機號碼（例如 +852...）。", 400);
+  throw httpError("請輸入有效的電子郵件，或 8 位香港手機號碼。", 400);
 }
 
 function safeUser(row) {
@@ -403,10 +407,19 @@ export async function login(request, response) {
   const db = requireDatabase();
   const identifier = normalizeIdentifier(request.body?.identifier);
   const column = identifier.type === "email" ? "email" : "phone";
-  const result = await db.query(`select * from users where ${column} = $1`, [identifier.value]);
+  const lookup = identifier.type === "email" ? "lower(email) = $1" : `${column} = $1`;
+  const result = await db.query(`select * from users where ${lookup}`, [identifier.value]);
   const user = result.rows[0];
   const matches = await passwordMatches(String(request.body?.password ?? ""), user?.password_hash);
-  if (!user || !matches) throw httpError("電子郵件、手機號碼或密碼不正確。", 401);
+  if (!user || !matches) {
+    const detailed = process.env.NODE_ENV === "development";
+    const message = !detailed
+      ? "電子郵件、手機號碼或密碼不正確。"
+      : !user
+        ? (identifier.type === "email" ? "沒有使用這個電子郵件的帳戶。請先建立帳戶。" : "沒有使用這個手機號碼的帳戶。請先建立帳戶。")
+        : "密碼不正確。";
+    throw httpError(message, 401);
+  }
   const verified = identifier.type === "email" ? user.email_verified : user.phone_verified;
   if (!verified) {
     await sendCode(user, "signup");
