@@ -125,12 +125,13 @@ function radarMarkup(radar) {
   </svg></figure>`;
 }
 
-function hexItem(hex, hot) {
+function hexItem(hex, hot, direction) {
   const reading = hex?.reading || {};
   const name = reading.name || hex?.meaning?.[1] || hex?.number || "";
   const title = reading.title || "";
+  const chevron = direction === "down" ? "▾" : "›";
   return `<div class="hex-item">
-    <p class="hex-name">${escapeHtml(name)} <span class="hex-chevron" aria-hidden="true">&gt;</span></p>
+    <p class="hex-name">${escapeHtml(name)} <span class="hex-chevron" aria-hidden="true">${chevron}</span></p>
     <p class="hex-title${hot ? " hex-title--hot" : ""}">${escapeHtml(title)}</p>
   </div>`;
 }
@@ -138,9 +139,9 @@ function hexItem(hex, hot) {
 function hexColumn(label, base, changed) {
   return `<div class="result-side">
     <h3>${escapeHtml(label)}</h3>
-    ${hexItem(base, true)}
+    ${hexItem(base, true, "down")}
     <div class="hex-rule"></div>
-    ${hexItem(changed, false)}
+    ${hexItem(changed, false, "right")}
   </div>`;
 }
 
@@ -148,38 +149,32 @@ function storyCard(mobile, result, options = {}) {
   const back = options.back || "#numerology";
   const phone = mobile || "數字測算";
   const serviceLabel = options.serviceLabel || "單個易經算";
-  const indexLabel = options.index ? String(options.index).padStart(2, "0") : "";
   const readingIndex = options.readingIndex ?? 0;
-  const backControl = options.collapse
-    ? `<button class="result-back" type="button" data-action="close-reading" aria-label="返回">‹</button>`
-    : `<a class="result-back" href="${back}" aria-label="返回">‹</a>`;
-  const chips = options.chips ? `<div class="design-chips story-chips">${chipMarkup()}</div>` : "";
-  const more = options.collapse
+  const backControl = !options.backButton
     ? ""
-    : `<button class="mag-more" type="button" data-action="open-reading" data-reading-index="${readingIndex}">更多</button>`;
+    : options.listReturn
+      ? `<button class="result-back" type="button" data-action="close-reading" aria-label="返回">‹</button>`
+      : `<a class="result-back" href="${back}" aria-label="返回">‹</a>`;
+  const moreAction = options.expanded ? "close-reading" : "open-reading";
+  const phoneMarkup = `<p class="result-phone story-phone">${escapeHtml(phone)}</p>`;
+  const head = options.backButton
+    ? `<div class="story-head story-head--back"><div class="result-toolbar">${backControl}</div>${phoneMarkup}</div><p class="story-service">${escapeHtml(serviceLabel)}</p>`
+    : `<div class="story-head"><p class="story-service">${escapeHtml(serviceLabel)}</p>${phoneMarkup}</div>`;
   return `<article class="mag-card mag-card--story">
     <div class="mag-card__inner">
-      <div class="result-toolbar">
-        ${backControl}
-        <a class="design-reset" href="${back}">重置</a>
-      </div>
-      <div class="story-head">
-        <p class="story-service">${escapeHtml(serviceLabel)}${indexLabel ? ` · ${indexLabel}` : ""}</p>
-        <p class="result-phone story-phone">${escapeHtml(phone)}</p>
-      </div>
+      ${head}
       <h2 class="story-title">測算結果</h2>
       <div class="result-board">
         ${hexColumn("主卦", result?.primary?.base, result?.primary?.result)}
         ${radarMarkup(result?.radar)}
         ${hexColumn("變卦", result?.secondary?.base, result?.secondary?.result)}
       </div>
-      ${chips}
-      ${more}
+      <button class="mag-more" type="button" data-action="${moreAction}" data-reading-index="${readingIndex}" aria-expanded="${options.expanded ? "true" : "false"}">更多</button>
     </div>
   </article>`;
 }
 
-function proseCard(kicker, hex, ink) {
+function proseCard(kicker, hex) {
   const reading = hex?.reading || {};
   const topics = [
     ["愛情運勢", reading.love],
@@ -187,7 +182,7 @@ function proseCard(kicker, hex, ink) {
     ["職業 / 學業", reading.career],
     ["健康狀態", reading.health],
   ];
-  return `<article class="mag-card mag-card--prose${ink ? " mag-card--ink" : ""}">
+  return `<article class="mag-card mag-card--prose">
     <div class="mag-card__inner">
       <p class="mag-kicker">${escapeHtml(kicker)}</p>
       <h2 class="prose-name">${escapeHtml(reading.name || "")} <span class="hex-title hex-title--hot">${escapeHtml(reading.title || "")}</span></h2>
@@ -205,7 +200,7 @@ function detailMagazine(mobile, result, options = {}) {
     ["變卦 / 往後的五年卦像", result?.secondary?.base],
     ["變卦 / 結果", result?.secondary?.result],
   ];
-  return `${storyCard(mobile, result, { ...options, collapse: true, chips: true })}${blocks.map(([kicker, hex], index) => proseCard(kicker, hex, index % 2 === 1)).join("")}`;
+  return `${storyCard(mobile, result, { ...options, backButton: true, expanded: true })}${blocks.map(([kicker, hex]) => proseCard(kicker, hex)).join("")}`;
 }
 
 function readingsMarkup(readings, options) {
@@ -213,15 +208,14 @@ function readingsMarkup(readings, options) {
     const reading = readings[state.openReading];
     return detailMagazine(reading.mobile, reading.result, {
       ...options,
-      index: readings.length > 1 ? state.openReading + 1 : undefined,
+      listReturn: readings.length > 1,
       readingIndex: state.openReading,
     });
   }
   return readings.map((reading, index) => storyCard(reading.mobile, reading.result, {
     ...options,
-    index: readings.length > 1 ? index + 1 : undefined,
+    backButton: readings.length === 1,
     readingIndex: index,
-    chips: index === 0,
   })).join("");
 }
 
@@ -260,29 +254,24 @@ function renderShell() {
   </header>
   ${state.notice ? `<p class="portal-notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
   <main class="portal-main design-main">
-    <section class="design-intro mag-card mag-card--cover">
-      <div class="mag-card__inner">
-        <p class="mag-issue">VEKAI</p>
-        <p class="design-kicker">${text.numberDescription}</p>
-        <h1 class="design-title"><span class="design-title__name">${text.numberTitle}</span><span class="design-title__motto">見微知著<br>啟迪睿智生活</span></h1>
-        <div class="design-navline">
-          <nav class="design-tabs mag-products" aria-label="易經算">
-            <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}><span>${text.navNumber}</span><strong>HK$89</strong></a>
-            <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}><span>${text.navCal}</span><strong>HK$390</strong></a>
-          </nav>
-          <div class="design-chips">${chipMarkup()}</div>
-        </div>
+    <section class="design-intro">
+      <div class="design-hero">
+        <p class="design-title__service">${text.navNumber}</p>
+        <h1 class="design-title"><span class="design-title__name">${text.numberTitle}</span><span class="design-title__motto">見微知著 啟迪睿智生活</span></h1>
       </div>
+      <div class="design-chips">${chipMarkup()}</div>
+      <nav class="design-tabs" aria-label="易經算">
+        <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
+        <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
+      </nav>
     </section>
-    <section class="number-product mag-card mag-card--paper" id="number-product">
-      <form class="design-card design-card--single mag-card__inner" id="single-form">
-        <p class="mag-kicker">${text.navNumber}</p>
-        <p class="mag-price">HK$<span>89</span></p>
+    <section class="number-product" id="number-product">
+      <form class="design-card design-card--single" id="single-form">
         <p class="design-card-label">${text.numberDescription}</p>
-        <label class="design-field-label" for="single-mobile">${text.numberLabel}</label>
+        <label class="visually-hidden" for="single-mobile">${text.numberLabel}</label>
         <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" placeholder="98765432" required>
         <p class="portal-error" id="number-error" role="alert" hidden></p>
-        <button class="design-submit" type="submit"><span>測算</span><span>HK$89</span></button>
+        <button class="design-submit" type="submit"><span>測算</span><span>HK89</span></button>
       </form>
     </section>
     <section id="portal-page" class="mag-page" hidden></section>
