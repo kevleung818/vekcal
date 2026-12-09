@@ -148,16 +148,27 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
       return new Response("no", { status: 500 });
     };
     const configured = responseStub();
-    await assert.rejects(
-      () => signup(signupBody("provider-ready@example.com"), configured),
-      (error) => error.status === 502,
-    );
+    await signup(signupBody("provider-ready@example.com"), configured);
     const configuredUser = await userRow("email", "provider-ready@example.com");
-    assert.equal(configuredUser.email_verified, 0);
-    assert.equal(configuredUser.phone_verified, 0);
-    assert.equal(await sessionCount(configuredUser.id), 0);
-    assert.equal(configured.headers["Set-Cookie"], undefined);
+    assert.equal(configured.statusCode, 201);
+    assert.equal(configured.body.verificationRequired, false);
+    assert.equal(configured.body.user.email, "provider-ready@example.com");
+    assert.equal(configuredUser.email_verified, 1);
+    assert.equal(await sessionCount(configuredUser.id), 1);
+    assert.match(configured.headers["Set-Cookie"], /vekai_session=/);
     assert.ok(calls.some((url) => url.includes("api.resend.com")));
+
+    globalThis.fetch = async () => new Response("ok", { status: 200 });
+    const pending = responseStub();
+    await signup(signupBody("pending@example.com"), pending);
+    assert.equal(pending.body.verificationRequired, true);
+    const pendingUser = await userRow("email", "pending@example.com");
+    await requireDatabase().query("delete from verification_challenges where user_id = $1", [pendingUser.id]);
+    globalThis.fetch = async () => new Response("no", { status: 500 });
+    const resumed = responseStub();
+    await login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed);
+    assert.equal(resumed.body.user.email, "pending@example.com");
+    assert.match(resumed.headers["Set-Cookie"], /vekai_session=/);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
