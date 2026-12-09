@@ -56,6 +56,8 @@ const state = {
   config: { billingRequired: false, checkoutAvailable: false },
   records: [],
   lens: "general",
+  openReading: null,
+  cachedRecord: null,
 };
 
 const t = () => copy["zh-TW"];
@@ -133,9 +135,8 @@ function hexItem(hex, hot) {
   </div>`;
 }
 
-function hexPair(label, base, changed) {
+function hexColumn(label, base, changed) {
   return `<div class="result-side">
-    <h2 class="result-kicker${label === "變卦" ? " result-kicker--spacer" : ""}" ${label === "變卦" ? "aria-hidden=\"true\"" : ""}>測算結果</h2>
     <h3>${escapeHtml(label)}</h3>
     ${hexItem(base, true)}
     <div class="hex-rule"></div>
@@ -143,38 +144,85 @@ function hexPair(label, base, changed) {
   </div>`;
 }
 
-function proseBlock(hex) {
-  const reading = hex?.reading || {};
-  const rows = [
-    ["愛情運勢", reading.love],
-    ["職業 / 學業", reading.career],
-    ["財政狀況", reading.finance],
-    ["健康狀態", reading.health],
-  ];
-  return `<section class="reading-prose">
-    <p class="reading-prose__kicker">主卦 / 最初的五年卦像</p>
-    <p class="reading-prose__name">${escapeHtml(reading.name || "")} <span class="hex-title hex-title--hot">${escapeHtml(reading.title || "")}</span></p>
-    ${rows.map(([label, text]) => `<h4>${escapeHtml(label)}</h4><p>${escapeHtml(text || "")}</p>`).join("")}
-  </section>`;
+function storyCard(mobile, result, options = {}) {
+  const back = options.back || "#numerology";
+  const phone = mobile || "數字測算";
+  const serviceLabel = options.serviceLabel || "單個易經算";
+  const indexLabel = options.index ? String(options.index).padStart(2, "0") : "";
+  const readingIndex = options.readingIndex ?? 0;
+  const backControl = options.collapse
+    ? `<button class="result-back" type="button" data-action="close-reading" aria-label="返回">‹</button>`
+    : `<a class="result-back" href="${back}" aria-label="返回">‹</a>`;
+  const chips = options.chips ? `<div class="design-chips story-chips">${chipMarkup()}</div>` : "";
+  const more = options.collapse
+    ? ""
+    : `<button class="mag-more" type="button" data-action="open-reading" data-reading-index="${readingIndex}">更多</button>`;
+  return `<article class="mag-card mag-card--story">
+    <div class="mag-card__inner">
+      <div class="result-toolbar">
+        ${backControl}
+        <a class="design-reset" href="${back}">重置</a>
+      </div>
+      <div class="story-head">
+        <p class="story-service">${escapeHtml(serviceLabel)}${indexLabel ? ` · ${indexLabel}` : ""}</p>
+        <p class="result-phone story-phone">${escapeHtml(phone)}</p>
+      </div>
+      <h2 class="story-title">測算結果</h2>
+      <div class="result-board">
+        ${hexColumn("主卦", result?.primary?.base, result?.primary?.result)}
+        ${radarMarkup(result?.radar)}
+        ${hexColumn("變卦", result?.secondary?.base, result?.secondary?.result)}
+      </div>
+      ${chips}
+      ${more}
+    </div>
+  </article>`;
 }
 
-function resultCard(mobile, result, options = {}) {
-  const back = options.back || "#numerology";
-  const index = options.index ? `<span class="result-index">${escapeHtml(options.index)}</span>` : "";
-  const phone = mobile || "數字測算";
-  return `<article class="result-sheet">
-    <div class="result-toolbar">
-      <a class="result-back" href="${back}" aria-label="返回">‹</a>
-      <a class="design-reset" href="${back}">重置</a>
+function proseCard(kicker, hex, ink) {
+  const reading = hex?.reading || {};
+  const topics = [
+    ["愛情運勢", reading.love],
+    ["財政狀況", reading.finance],
+    ["職業 / 學業", reading.career],
+    ["健康狀態", reading.health],
+  ];
+  return `<article class="mag-card mag-card--prose${ink ? " mag-card--ink" : ""}">
+    <div class="mag-card__inner">
+      <p class="mag-kicker">${escapeHtml(kicker)}</p>
+      <h2 class="prose-name">${escapeHtml(reading.name || "")} <span class="hex-title hex-title--hot">${escapeHtml(reading.title || "")}</span></h2>
+      <div class="prose-grid">
+        ${topics.map(([label, text]) => `<section><h3>${escapeHtml(label)}</h3><p>${escapeHtml(text || "")}</p></section>`).join("")}
+      </div>
     </div>
-    <div class="result-phonebar">${index}<p class="result-phone">${escapeHtml(phone)}</p></div>
-    <div class="result-board">
-      ${hexPair("主卦", result.primary.base, result.primary.result)}
-      ${radarMarkup(result.radar)}
-      ${hexPair("變卦", result.secondary.base, result.secondary.result)}
-    </div>
-    ${proseBlock(result.primary.base)}
   </article>`;
+}
+
+function detailMagazine(mobile, result, options = {}) {
+  const blocks = [
+    ["主卦 / 最初的五年卦像", result?.primary?.base],
+    ["主卦 / 結果", result?.primary?.result],
+    ["變卦 / 往後的五年卦像", result?.secondary?.base],
+    ["變卦 / 結果", result?.secondary?.result],
+  ];
+  return `${storyCard(mobile, result, { ...options, collapse: true, chips: true })}${blocks.map(([kicker, hex], index) => proseCard(kicker, hex, index % 2 === 1)).join("")}`;
+}
+
+function readingsMarkup(readings, options) {
+  if (state.openReading != null && readings[state.openReading]) {
+    const reading = readings[state.openReading];
+    return detailMagazine(reading.mobile, reading.result, {
+      ...options,
+      index: readings.length > 1 ? state.openReading + 1 : undefined,
+      readingIndex: state.openReading,
+    });
+  }
+  return readings.map((reading, index) => storyCard(reading.mobile, reading.result, {
+    ...options,
+    index: readings.length > 1 ? index + 1 : undefined,
+    readingIndex: index,
+    chips: index === 0,
+  })).join("");
 }
 
 function chipMarkup() {
@@ -203,7 +251,7 @@ function renderShell() {
     ? `<a href="#profile">${text.navProfile}</a><a href="#results">${text.navResults}</a><a href="#transactions">${text.navTransactions}</a><button type="button" data-action="sign-out">登出</button>`
     : `<a href="#account">${text.account}</a>`;
   portal.innerHTML = `<header class="design-bar">
-    <a class="design-logo" href="#numerology" aria-label="Vekai"><img src="./logo.png" alt=""></a>
+    <a class="design-logo" href="#home" aria-label="Vekai"><img src="./logo.png" alt=""></a>
     <button class="design-menu" type="button" data-action="toggle-menu" aria-expanded="false" aria-label="選單"><span></span><span></span><span></span></button>
     <nav class="design-menu-panel" hidden>
       ${accountLinks}
@@ -212,29 +260,32 @@ function renderShell() {
   </header>
   ${state.notice ? `<p class="portal-notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
   <main class="portal-main design-main">
-    <div class="design-intro">
-      <p class="design-kicker">${text.numberDescription}</p>
-      <h1 class="design-title"><span class="design-title__name">${text.numberTitle}</span> <span class="design-title__motto">見微知著 啟迪睿智生活</span></h1>
-      <div class="design-navline">
-        <nav class="design-tabs" aria-label="易經算">
-          <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}>${text.navNumber}</a>
-          <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
-        </nav>
-        <div class="design-chips" ${activeSection === "yijing" ? "" : "hidden"}>${chipMarkup()}</div>
-      </div>
-    </div>
-    <section class="number-product" id="number-product">
-      <form class="design-card design-card--single" id="single-form">
-        <div class="design-card-inner">
-          <p class="design-card-label">輸入數字</p>
-          <label class="design-field-label" for="single-mobile">數字序列</label>
-          <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" placeholder="98765432" required>
-          <button class="design-submit" type="submit"><span>測算</span><span>HK89</span></button>
-          <p class="portal-error" id="number-error" role="alert" hidden></p>
+    <section class="design-intro mag-card mag-card--cover">
+      <div class="mag-card__inner">
+        <p class="mag-issue">VEKAI</p>
+        <p class="design-kicker">${text.numberDescription}</p>
+        <h1 class="design-title"><span class="design-title__name">${text.numberTitle}</span><span class="design-title__motto">見微知著<br>啟迪睿智生活</span></h1>
+        <div class="design-navline">
+          <nav class="design-tabs mag-products" aria-label="易經算">
+            <a href="#numerology" ${activeSection === "number" ? 'aria-current="page"' : ""}><span>${text.navNumber}</span><strong>HK$89</strong></a>
+            <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}><span>${text.navCal}</span><strong>HK$390</strong></a>
+          </nav>
+          <div class="design-chips">${chipMarkup()}</div>
         </div>
+      </div>
+    </section>
+    <section class="number-product mag-card mag-card--paper" id="number-product">
+      <form class="design-card design-card--single mag-card__inner" id="single-form">
+        <p class="mag-kicker">${text.navNumber}</p>
+        <p class="mag-price">HK$<span>89</span></p>
+        <p class="design-card-label">${text.numberDescription}</p>
+        <label class="design-field-label" for="single-mobile">${text.numberLabel}</label>
+        <input id="single-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" minlength="8" maxlength="20" placeholder="98765432" required>
+        <p class="portal-error" id="number-error" role="alert" hidden></p>
+        <button class="design-submit" type="submit"><span>測算</span><span>HK$89</span></button>
       </form>
     </section>
-    <section id="portal-page" hidden></section>
+    <section id="portal-page" class="mag-page" hidden></section>
   </main>`;
 }
 
@@ -243,9 +294,12 @@ function renderAuth() {
   const mode = state.awaitingVerification ? "verify" : state.authMode;
   const isSignup = mode === "signup";
   const identifier = state.authIdentifier;
-  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card">
-    <p class="eyebrow">VEKAI / ${mode === "verify" ? "帳戶驗證" : isSignup ? "建立帳戶" : "帳戶登入"}</p>
-    <h1>${mode === "verify" ? text.verify : isSignup ? text.setup : text.login}</h1>
+  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card mag-card mag-card--split">
+    <div class="mag-split__hero">
+      <p class="eyebrow">VEKAI</p>
+      <h1>${mode === "verify" ? text.verify : isSignup ? text.setup : text.login}</h1>
+    </div>
+    <div class="mag-split__form">
     <form id="auth-form" data-mode="${mode}">
       ${mode !== "verify" ? `<label class="field-label" for="auth-identifier">${text.identifier}</label>
         <input id="auth-identifier" name="identifier" type="text" autocomplete="username" value="${escapeHtml(identifier)}" required>
@@ -264,13 +318,15 @@ function renderAuth() {
       <p class="portal-error" id="auth-error" role="alert" hidden></p>
     </form>
     <button class="text-button portal-switch" data-action="${mode === "verify" ? "resend-code" : isSignup ? "login-mode" : "signup-mode"}" type="button">${mode === "verify" ? text.resend : isSignup ? text.switchLogin : text.switchSignup}</button>
+    </div>
   </section>`;
 }
 
 async function renderProfile() {
   const text = t();
-  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card"><p class="eyebrow">VEKAI / 個人資料</p>
-    <h1>${text.navProfile}</h1><p>${escapeHtml(state.user.email || state.user.phone || "")}</p>
+  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card mag-card mag-card--split">
+    <div class="mag-split__hero"><p class="eyebrow">VEKAI</p><h1>${text.navProfile}</h1><p class="mag-contact">${escapeHtml(state.user.email || state.user.phone || "")}</p></div>
+    <div class="mag-split__form">
     <a class="portal-profile-results" href="#results">${text.results} ↗</a>
     <form id="profile-form"><label class="field-label" for="profile-name">${text.displayName}</label>
       <input id="profile-name" name="displayName" maxlength="80" value="${escapeHtml(state.user.displayName)}">
@@ -283,32 +339,33 @@ async function renderProfile() {
         <option value="prefer-not-to-say" ${state.user.genderIdentity === "prefer-not-to-say" ? "selected" : ""}>${text.choose}</option>
       </select>
       <button class="button button--primary" type="submit">${text.submit}</button><p class="portal-error" id="profile-message" role="status" hidden></p>
-    </form><button class="text-button" data-action="sign-out" type="button">登出</button></section>`;
+    </form><button class="text-button" data-action="sign-out" type="button">登出</button>
+    </div></section>`;
 }
 
 async function renderResults() {
   const text = t();
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">VEKAI / 典藏</p><h1>${text.results}</h1><p>${text.loading}</p></section>`;
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1><p>${text.loading}</p></div></article>`;
   const { records } = await api("/api/records");
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">VEKAI / 典藏</p><h1>${text.results}</h1>
-    ${records.length ? `<div class="portal-record-list">${records.map((record) => `<button class="portal-record" data-record-id="${escapeHtml(record.id)}">
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1></div></article>
+    ${records.length ? `<div class="mag-index">${records.map((record) => `<button class="portal-record" data-record-id="${escapeHtml(record.id)}">
       <span>${escapeHtml(text.serviceName[record.service] || record.service)}</span>
-      <strong>${new Date(record.createdAt).toLocaleString("zh-TW")}</strong></button>`).join("")}</div>` : `<p>${text.noRows}</p>`}
-  </section>`;
+      <strong>${new Date(record.createdAt).toLocaleString("zh-TW")}</strong></button>`).join("")}</div>` : `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${text.noRows}</p></div></article>`}`;
 }
 
 async function renderTransactions() {
   const text = t();
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">VEKAI / 付款紀錄</p><h1>${text.transactions}</h1><p>${text.loading}</p></section>`;
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1><p>${text.loading}</p></div></article>`;
   const { records } = await api("/api/transactions");
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">VEKAI / 付款紀錄</p><h1>${text.transactions}</h1>
-    ${records.length ? `<div class="portal-table-wrap"><table><thead><tr><th>服務</th><th>金額</th><th>狀態</th><th>日期</th></tr></thead><tbody>${records.map((record) => `<tr>
-      <td>${escapeHtml(text.serviceName[record.service] || record.service)}</td>
-      <td>${(record.amount / 100).toFixed(2)} ${escapeHtml(record.currency)}</td>
-      <td>${escapeHtml(paymentStatus(record.status))}</td><td>${new Date(record.createdAt).toLocaleString("zh-TW")}</td></tr>`).join("")}</tbody></table></div>` : `<p>${text.noRows}</p>`}
-  </section>`;
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1></div></article>
+    ${records.length ? `<div class="mag-index">${records.map((record) => `<article class="receipt-card">
+      <p>${escapeHtml(text.serviceName[record.service] || record.service)}</p>
+      <strong>HK$${(record.amount / 100).toFixed(0)}</strong>
+      <span>${escapeHtml(paymentStatus(record.status))} · ${escapeHtml(record.currency)}</span>
+      <time>${new Date(record.createdAt).toLocaleString("zh-TW")}</time>
+    </article>`).join("")}</div>` : `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${text.noRows}</p></div></article>`}`;
 }
 
 function paymentStatus(status) {
@@ -329,7 +386,7 @@ function adminContact(row) {
 
 async function renderAdminDashboard() {
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide"><p class="eyebrow">VEKAI / 管理後台</p><h1>營運概覽</h1><p>載入中…</p></section>`;
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>營運概覽</h1><p>載入中…</p></div></article>`;
   let dashboard;
   try {
     dashboard = await api("/api/admin/dashboard");
@@ -339,7 +396,7 @@ async function renderAdminDashboard() {
       : error.status === 401
         ? "登入已逾期，請重新登入。"
         : error.message;
-    page.innerHTML = `<section class="portal-page-card"><p class="eyebrow">VEKAI / 管理後台</p><h1>無法載入管理資料</h1><p role="alert">${escapeHtml(message)}</p><a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a></section>`;
+    page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>無法載入管理資料</h1><p role="alert">${escapeHtml(message)}</p><a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a></div></article>`;
     return;
   }
   const { metrics } = dashboard;
@@ -350,30 +407,51 @@ async function renderAdminDashboard() {
     ["待處理付款", metrics.pendingPayments],
     ["已收款總額", `${(metrics.paidAmount / 100).toFixed(2)} HKD`],
   ];
-  const table = (title, headings, rows) => `<section class="admin-table-section"><h2>${title}</h2>
+  const table = (title, headings, rows) => `<article class="mag-card mag-card--paper admin-table-section"><div class="mag-card__inner"><h2>${title}</h2>
     ${rows.length ? `<div class="portal-table-wrap"><table><thead><tr>${headings.map((heading) => `<th>${heading}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p>暫無紀錄。</p>`}
-  </section>`;
+  </div></article>`;
   const date = (value) => value ? new Date(value).toLocaleString("zh-TW") : "—";
-  page.innerHTML = `<section class="portal-page-card portal-page-card--wide">
-    <div class="admin-dashboard-heading"><div><p class="eyebrow">VEKAI / 管理後台</p><h1>營運概覽</h1></div><button class="text-button" type="button" data-action="refresh-admin">重新整理</button></div>
-    <div class="admin-metrics">${metricCards.map(([label, value]) => `<article class="admin-metric"><span>${label}</span><strong>${escapeHtml(value)}</strong></article>`).join("")}</div>
-    ${table("近期帳戶", ["名稱", "帳戶", "建立日期"], dashboard.users.map((row) => `<tr><td>${adminPerson(row)}</td><td>${adminContact(row)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}
-    ${table("近期付款", ["帳戶", "服務", "金額", "狀態", "日期"], dashboard.payments.map((row) => `<tr><td>${adminPerson(row)}<small>${adminContact(row)}</small></td><td>${serviceName(row.service)}</td><td>${(row.amount / 100).toFixed(2)} ${escapeHtml(row.currency)}</td><td>${paymentStatus(row.status)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}
-    ${table("近期解讀", ["帳戶", "服務", "狀態", "日期"], dashboard.readings.map((row) => `<tr><td>${adminPerson(row)}<small>${adminContact(row)}</small></td><td>${serviceName(row.service)}</td><td>${paymentStatus(row.status)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}
-  </section>`;
+  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead">
+    <div class="mag-card__inner admin-dashboard-heading"><div><p class="mag-kicker">管理後台</p><h1>營運概覽</h1></div><button class="text-button" type="button" data-action="refresh-admin">重新整理</button></div>
+  </article>
+  <div class="mag-index">${metricCards.map(([label, value]) => `<article class="admin-metric mag-stat"><span>${label}</span><strong>${escapeHtml(value)}</strong></article>`).join("")}</div>
+  ${table("近期帳戶", ["名稱", "帳戶", "建立日期"], dashboard.users.map((row) => `<tr><td>${adminPerson(row)}</td><td>${adminContact(row)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}
+  ${table("近期付款", ["帳戶", "服務", "金額", "狀態", "日期"], dashboard.payments.map((row) => `<tr><td>${adminPerson(row)}<small>${adminContact(row)}</small></td><td>${serviceName(row.service)}</td><td>${(row.amount / 100).toFixed(2)} ${escapeHtml(row.currency)}</td><td>${paymentStatus(row.status)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}
+  ${table("近期解讀", ["帳戶", "服務", "狀態", "日期"], dashboard.readings.map((row) => `<tr><td>${adminPerson(row)}<small>${adminContact(row)}</small></td><td>${serviceName(row.service)}</td><td>${paymentStatus(row.status)}</td><td>${date(row.createdAt)}</td></tr>`).join(""))}`;
 }
 
 function renderAdminLogin() {
-  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card">
-    <p class="eyebrow">VEKAI / 管理後台</p><h1>管理員登入</h1>
+  document.querySelector("#portal-page").innerHTML = `<article class="mag-card mag-card--ink"><div class="mag-card__inner">
+    <p class="mag-kicker">管理後台</p><h1>管理員登入</h1>
     <p>使用已驗證電郵列於管理員名單的 GitHub 帳戶繼續。</p>
     <a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a>
-  </section>`;
+  </div></article>`;
+}
+
+function paintRecord(record) {
+  const page = document.querySelector("#portal-page");
+  if (record?.status !== "paid") {
+    page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><h1>付款尚未確認</h1><p>Stripe 正在確認交易，請稍後到「我的結果」重新查看。</p><a href="#transactions">查看交易紀錄</a></div></article>`;
+    return;
+  }
+  const payload = record.result;
+  if (record.service === "bundle") {
+    page.innerHTML = readingsMarkup(payload.readings || [], { back: "#yijing", serviceLabel: "整合廿易經算" });
+  } else if (record.service === "single") {
+    page.innerHTML = readingsMarkup([{ mobile: payload.mobile, result: payload.result }], { back: "#numerology", serviceLabel: "單個易經算" });
+  } else {
+    page.innerHTML = readingsMarkup([{ mobile: "", result: payload.result }], { back: "#numerology", serviceLabel: serviceName(record.service) });
+  }
+  if (state.openReading != null) page.querySelector(".mag-card")?.scrollIntoView({ block: "start" });
 }
 
 async function renderRecord(id) {
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<section class="portal-page-card"><p>${t().loading}</p></section>`;
+  if (state.cachedRecord?.id === id && state.cachedRecord.status === "paid") {
+    paintRecord(state.cachedRecord);
+    return;
+  }
+  page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${t().loading}</p></div></article>`;
   let record;
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await api(`/api/records/${encodeURIComponent(id)}`);
@@ -381,20 +459,8 @@ async function renderRecord(id) {
     if (record.status !== "pending") break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  if (record?.status !== "paid") {
-    page.innerHTML = `<section class="portal-page-card"><h1>付款尚未確認</h1><p>Stripe 正在確認交易，請稍後到「我的結果」重新查看。</p><a href="#transactions">查看交易紀錄</a></section>`;
-    return;
-  }
-  const payload = record.result;
-  if (record.service === "single") {
-    page.innerHTML = resultCard(payload.mobile, payload.result, { back: "#numerology" });
-    return;
-  }
-  if (record.service === "bundle") {
-    page.innerHTML = `<section class="result-grid">${payload.readings.map((reading, index) => resultCard(reading.mobile, reading.result, { index: index + 1, back: "#yijing" })).join("")}</section>`;
-    return;
-  }
-  page.innerHTML = resultCard("", payload.result, { back: "#numerology" });
+  state.cachedRecord = record ? { ...record, id } : null;
+  paintRecord(state.cachedRecord);
 }
 
 async function routePage() {
@@ -407,9 +473,20 @@ async function routePage() {
   const activeSection = showReadings ? "yijing" : "number";
   document.body.dataset.portalView = onResult ? "result" : activeSection;
   document.body.dataset.lens = state.lens;
-  document.querySelector(".design-intro")?.toggleAttribute("hidden", !(showNumber || showReadings || onResult));
-  document.querySelector(".design-navline")?.toggleAttribute("hidden", !(showNumber || showReadings));
-  document.querySelector(".design-chips")?.toggleAttribute("hidden", !showReadings);
+  const showIntro = showNumber || showReadings;
+  document.querySelector(".design-intro")?.toggleAttribute("hidden", !showIntro);
+  document.querySelector(".design-navline")?.toggleAttribute("hidden", !showIntro);
+  document.querySelector(".design-chips")?.toggleAttribute("hidden", !showIntro);
+  if (onResult) {
+    const resultId = hash.slice("result/".length);
+    if (state.activeResultId !== resultId) {
+      state.openReading = null;
+      state.activeResultId = resultId;
+    }
+  } else {
+    state.openReading = null;
+    state.activeResultId = "";
+  }
   document.querySelector(".design-menu-panel")?.setAttribute("hidden", "");
   document.querySelector(".design-menu")?.setAttribute("aria-expanded", "false");
   document.querySelectorAll(".design-tabs a").forEach((link) => {
@@ -422,6 +499,10 @@ async function routePage() {
   numberProduct.hidden = !showNumber;
   calApp.hidden = !showReadings;
   page.hidden = showNumber || showReadings;
+  if (state.scrollToSection && showReadings) calApp.scrollIntoView({ block: "start" });
+  if (state.scrollToSection && hash === "numerology") numberProduct.scrollIntoView({ block: "start" });
+  if (state.scrollToSection && (hash === "home" || hash === "" || onResult)) window.scrollTo({ top: 0 });
+  state.scrollToSection = false;
   if (showNumber || showReadings) return;
   if (hash === "numerology") {
     numberProduct.scrollIntoView({ behavior: "smooth" });
@@ -643,6 +724,12 @@ portal.addEventListener("click", async (event) => {
       await renderAdminDashboard();
       return;
     }
+    if (button.dataset.action === "open-reading" || button.dataset.action === "close-reading") {
+      state.openReading = button.dataset.action === "open-reading" ? Number(button.dataset.readingIndex) : null;
+      const hash = location.hash.replace(/^#\/?/, "");
+      if (hash.startsWith("result/")) await renderRecord(hash.slice("result/".length));
+      return;
+    }
     if (button.dataset.action === "signup-mode") state.authMode = "signup";
     if (button.dataset.action === "login-mode") state.authMode = "login";
     if (button.dataset.action === "resend-code") {
@@ -673,7 +760,10 @@ portal.addEventListener("click", async (event) => {
   if (recordButton) location.hash = `#result/${encodeURIComponent(recordButton.dataset.recordId)}`;
 });
 
-window.addEventListener("hashchange", () => { void safeRoutePage(); });
+window.addEventListener("hashchange", () => {
+  state.scrollToSection = true;
+  void safeRoutePage();
+});
 window.addEventListener("vekai:theme-change", (event) => {
   state.theme = event.detail.theme;
   const button = document.querySelector(".portal-theme-toggle");
