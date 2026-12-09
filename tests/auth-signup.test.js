@@ -29,7 +29,7 @@ delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
 delete process.env.TWILIO_FROM_NUMBER;
 
-const { signup } = await import("../server/auth.js");
+const { signup, login } = await import("../server/auth.js");
 const { requireDatabase } = await import("../server/db.js");
 
 function responseStub() {
@@ -84,6 +84,24 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     );
     assert.equal(await userRow("email", "unverified@example.com"), undefined);
     assert.equal(emailResponse.headers["Set-Cookie"], undefined);
+
+    process.env.PAYWALL_ENABLED = "false";
+    const localSignup = responseStub();
+    await signup(signupBody("local@example.com"), localSignup);
+    const localUser = await userRow("email", "local@example.com");
+    assert.equal(localSignup.statusCode, 201);
+    assert.equal(localSignup.body.verificationRequired, false);
+    assert.equal(localUser.email_verified, 1);
+    const wrong = responseStub();
+    await assert.rejects(
+      () => login({ body: { identifier: "local@example.com", password: "wrong-password-value" } }, wrong),
+      (error) => error.status === 401 && error.message === "電子郵件、手機號碼或密碼不正確。",
+    );
+    const signedIn = responseStub();
+    await login({ body: { identifier: "local@example.com", password: "correct-horse-battery" } }, signedIn);
+    assert.equal(signedIn.body.user.email, "local@example.com");
+    assert.match(signedIn.headers["Set-Cookie"], /vekai_session=/);
+    delete process.env.PAYWALL_ENABLED;
 
     process.env.VEKAI_TEST_AUTO_VERIFY = "true";
     const phoneResponse = responseStub();

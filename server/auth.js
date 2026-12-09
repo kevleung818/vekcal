@@ -318,7 +318,8 @@ export async function signup(request, response) {
   const providersReady = identifier.type === "email"
     ? Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
     : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
-  const autoVerify = process.env.VEKAI_TEST_AUTO_VERIFY === "1"
+  const localBootstrap = process.env.NODE_ENV === "development" && process.env.PAYWALL_ENABLED === "false";
+  const autoVerify = (process.env.VEKAI_TEST_AUTO_VERIFY === "1" || localBootstrap)
     && process.env.NODE_ENV !== "production"
     && !providersReady;
   if (!providersReady && !autoVerify) {
