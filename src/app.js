@@ -20,7 +20,7 @@ function escapeHtml(value) {
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = "#f4f1f1";
+  if (themeColor) themeColor.content = "#0c0c0b";
 }
 
 applyTheme();
@@ -56,15 +56,17 @@ function pairTable(values) {
 
 function render() {
   const values = state.mobiles.length === 20 ? state.mobiles : [...DEMO_MOBILES];
-  app.innerHTML = `<form class="design-card design-card--bundle" id="bundle-form">
-    <div class="design-card-inner">
+  app.innerHTML = `<form class="design-card design-card--bundle mag-card mag-card--paper" id="bundle-form">
+    <div class="mag-card__inner">
       ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
+      <p class="mag-kicker">整合廿易經算</p>
+      <p class="mag-price">HK$<span>390</span></p>
       <div class="bundle-entry">
-        <p class="design-card-label" id="bundle-label">輸入數字</p>
-        <input class="bundle-spot" type="text" inputmode="numeric" maxlength="15" aria-labelledby="bundle-label" autocomplete="off" value="${escapeHtml(state.spot || "")}">
+        <label class="design-card-label" id="bundle-label" for="bundle-spot">篩選號碼</label>
+        <input id="bundle-spot" class="bundle-spot" type="text" inputmode="numeric" maxlength="15" aria-labelledby="bundle-label" autocomplete="off" placeholder="98765432" value="${escapeHtml(state.spot || "")}">
       </div>
-      <button class="design-submit design-submit--compact" type="submit"><span>測算</span><span>HK390</span></button>
       <div class="pair-table" aria-label="二十個手機號碼">${pairTable(values)}</div>
+      <button class="design-submit" type="submit"><span>測算</span><span>HK$390</span></button>
     </div>
   </form>`;
 }
