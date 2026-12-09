@@ -18,10 +18,20 @@ export function paywallEnabled() {
 }
 
 function stripeClient() {
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.APP_URL) {
-    throw httpError("付款服務尚未設定，請確認 Stripe 金鑰及 APP_URL。", 503);
+  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
+    throw httpError("付款服務尚未設定，請確認 Stripe 金鑰。", 503);
   }
   return new Stripe(process.env.STRIPE_SECRET_KEY);
+}
+
+function checkoutBaseUrl(request) {
+  const configured = String(process.env.APP_URL || "").trim().replace(/\/$/, "");
+  if (/^https?:\/\/\S+$/i.test(configured)) return configured;
+  const origin = String(request.get("origin") || "");
+  if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) {
+    return origin;
+  }
+  throw httpError("付款返回網址尚未設定，請確認 APP_URL。", 503);
 }
 
 function cleanNumerologyResult(result) {
@@ -102,7 +112,7 @@ export async function createCheckout(request, response) {
   });
 
   try {
-    const baseUrl = process.env.APP_URL.replace(/\/$/, "");
+    const baseUrl = checkoutBaseUrl(request);
     const checkout = await stripe.checkout.sessions.create({
       mode: "payment",
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60,

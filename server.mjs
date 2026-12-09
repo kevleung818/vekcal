@@ -82,7 +82,7 @@ app.use("/api", (_request, response, next) => {
 app.get("/api/config", (_request, response) => {
   response.json({
     billingRequired: paywallEnabled(),
-    checkoutAvailable: paywallEnabled() && Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
+    checkoutAvailable: paywallEnabled() && Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET),
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
       { id: "single", name: "單個易經算", amount: 89, currency: "HKD" },
