@@ -67,6 +67,7 @@ function serverEnv(port, directory, extra = {}) {
     TWILIO_FROM_NUMBER: "",
     STRIPE_SECRET_KEY: "",
     STRIPE_WEBHOOK_SECRET: "",
+    PAYWALL_ENABLED: "true",
     ...extra,
   };
 }
@@ -178,6 +179,42 @@ test("checkout is limited per signed-in user when the test flag is on", async ()
       "x-forwarded-for": "198.51.100.10",
     });
     assert.equal(otherUser.status, 503);
+  } finally {
+    child.kill("SIGTERM");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a turned-off paywall saves the reading without calling Stripe", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vekai-paywall-off-"));
+  const port = await freePort();
+  const { child, ready } = startServer(port, serverEnv(port, directory, {
+    PAYWALL_ENABLED: "false",
+    VEKAI_TEST_AUTO_VERIFY: "1",
+  }));
+  try {
+    await ready;
+    const signup = await postJson(port, "/api/auth/signup", {
+      identifier: "preview@example.com",
+      password: "correct-horse-battery",
+      consent: "yes",
+    });
+    assert.equal(signup.status, 201);
+    const cookie = (signup.headers.get("set-cookie") || "").split(";")[0];
+    const checkout = await postJson(port, "/api/billing/checkout", {
+      service: "single",
+      locale: "zh-TW",
+      input: { mobile: "98765432" },
+    }, { cookie });
+    assert.equal(checkout.status, 201);
+    const body = await checkout.json();
+    assert.equal(body.checkoutUrl, undefined);
+    assert.match(body.readingId, /^[0-9a-f-]{36}$/);
+    const record = await fetch(`http://127.0.0.1:${port}/api/records/${body.readingId}`, { headers: { cookie } });
+    assert.equal(record.status, 200);
+    const saved = await record.json();
+    assert.equal(saved.record.status, "paid");
+    assert.equal(saved.record.result.mobile, "98765432");
   } finally {
     child.kill("SIGTERM");
     await rm(directory, { recursive: true, force: true });

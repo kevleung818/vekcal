@@ -9,6 +9,7 @@ import {
   listReadings,
   listTransactions,
   createCheckout,
+  paywallEnabled,
 } from "./server/payments.js";
 import {
   login,
@@ -80,8 +81,8 @@ app.use("/api", (_request, response, next) => {
 
 app.get("/api/config", (_request, response) => {
   response.json({
-    billingRequired: true,
-    checkoutAvailable: Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
+    billingRequired: paywallEnabled(),
+    checkoutAvailable: paywallEnabled() && Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.APP_URL),
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
       { id: "single", name: "單個易經算", amount: 89, currency: "HKD" },

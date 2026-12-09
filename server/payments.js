@@ -13,6 +13,10 @@ function httpError(message, status) {
   return error;
 }
 
+export function paywallEnabled() {
+  return process.env.PAYWALL_ENABLED !== "false";
+}
+
 function stripeClient() {
   if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.APP_URL) {
     throw httpError("付款服務尚未設定，請確認 Stripe 金鑰及 APP_URL。", 503);
@@ -73,6 +77,19 @@ export async function createCheckout(request, response) {
   if (!price) throw httpError("請選擇有效的測算服務。", 400);
   const locale = String(request.body?.locale ?? "zh-TW");
   const result = buildReadingResult(service, request.body?.input, locale);
+  if (!paywallEnabled()) {
+    const { readingId } = await saveReading({
+      userId: request.user.id,
+      service,
+      locale,
+      result,
+      status: "paid",
+      amount: price.amount,
+      paymentStatus: "paid",
+    });
+    response.status(201).json({ readingId, amount: price.amount, currency: "HKD" });
+    return;
+  }
   const stripe = stripeClient();
   const { readingId, paymentId } = await saveReading({
     userId: request.user.id,

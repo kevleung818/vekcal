@@ -69,11 +69,18 @@ function escapeHtml(value) {
 }
 
 async function api(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
-    ...options,
-    headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) },
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) },
+    });
+  } catch (error) {
+    const failed = new Error("無法連上 Vekai，請重新整理後再試。");
+    failed.cause = error;
+    throw failed;
+  }
   const payload = response.status === 204 ? {} : await response.json();
   if (!response.ok) {
     const error = new Error(payload.error || payload.message || `操作未能完成（${response.status}）。`);
