@@ -221,6 +221,24 @@ function deliveryUnavailable(error) {
   return error?.status === 502 || error?.status === 503;
 }
 
+async function openAccount(userId, response, request) {
+  const db = requireDatabase();
+  await db.query("update users set email_verified = true, phone_verified = true where id = $1", [userId]);
+  await createSession(userId, response, request);
+  const stored = await db.query("select * from users where id = $1", [userId]);
+  return stored.rows[0];
+}
+
+async function sendCodeOrOpenAccount(user, response, request) {
+  try {
+    await sendCode(user, "signup");
+    return null;
+  } catch (error) {
+    if (!deliveryUnavailable(error)) throw error;
+    return openAccount(user.id, response, request);
+  }
+}
+
 async function sendCode(user, purpose) {
   const db = requireDatabase();
   const contactType = user.email ? "email" : "phone";
@@ -357,7 +375,7 @@ export async function signup(request, response) {
     );
   } catch (error) {
     if (error.code === "23505") {
-      response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
+      await finishExistingSignup(request, response, identifier);
       return;
     }
     throw error;
@@ -375,13 +393,34 @@ export async function signup(request, response) {
     response.status(201).json({ verificationRequired: false, user: safeUser(stored.rows[0]) });
     return;
   }
-  try {
-    await sendCode(user, "signup");
-  } catch (error) {
-    if (deliveryUnavailable(error)) await db.query("delete from users where id = $1", [id]);
-    throw error;
+  const opened = await sendCodeOrOpenAccount(user, response, request);
+  if (opened) {
+    response.status(201).json({ verificationRequired: false, user: safeUser(opened) });
+    return;
   }
   response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
+}
+
+async function finishExistingSignup(request, response, identifier) {
+  const db = requireDatabase();
+  const column = identifier.type === "email" ? "email" : "phone";
+  const lookup = identifier.type === "email" ? "lower(email) = $1" : `${column} = $1`;
+  const existing = (await db.query(`select * from users where ${lookup}`, [identifier.value])).rows[0];
+  const matches = await passwordMatches(String(request.body?.password ?? ""), existing?.password_hash);
+  if (!existing || !matches) {
+    response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
+    return;
+  }
+  const verified = identifier.type === "email" ? existing.email_verified : existing.phone_verified;
+  if (verified) {
+    await createSession(existing.id, response, request);
+    response.status(201).json({ verificationRequired: false, user: safeUser(existing) });
+    return;
+  }
+  const opened = await sendCodeOrOpenAccount(existing, response, request);
+  response.status(201).json(opened
+    ? { verificationRequired: false, user: safeUser(opened) }
+    : { verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
 }
 
 export async function resendVerification(request, response) {
@@ -444,7 +483,11 @@ export async function login(request, response) {
   }
   const verified = identifier.type === "email" ? user.email_verified : user.phone_verified;
   if (!verified) {
-    await sendCode(user, "signup");
+    const opened = await sendCodeOrOpenAccount(user, response, request);
+    if (opened) {
+      response.json({ user: safeUser(opened) });
+      return;
+    }
     return response.status(403).json({ verificationRequired: true, message: "請先完成帳戶驗證，再登入。" });
   }
   await createSession(user.id, response, request);

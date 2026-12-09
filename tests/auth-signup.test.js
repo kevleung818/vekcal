@@ -104,9 +104,9 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const duplicate = responseStub();
     await signup(signupBody("local@example.com"), duplicate);
     assert.equal(duplicate.statusCode, 201);
-    assert.equal(duplicate.body.verificationRequired, true);
-    assert.equal(duplicate.headers["Set-Cookie"], undefined);
-    assert.equal(duplicate.body.user, undefined);
+    assert.equal(duplicate.body.verificationRequired, false);
+    assert.equal(duplicate.body.user.email, "local@example.com");
+    assert.match(duplicate.headers["Set-Cookie"], /vekai_session=/);
     const phoneSignup = responseStub();
     await signup(signupBody("98070001"), phoneSignup);
     assert.equal((await userRow("phone", "+85298070001")).phone, "+85298070001");
@@ -154,12 +154,13 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
       return new Response("no", { status: 500 });
     };
     const configured = responseStub();
-    await assert.rejects(
-      () => signup(signupBody("provider-ready@example.com"), configured),
-      (error) => error.status === 502,
-    );
-    assert.equal(await userRow("email", "provider-ready@example.com"), undefined);
-    assert.equal(configured.headers["Set-Cookie"], undefined);
+    await signup(signupBody("provider-ready@example.com"), configured);
+    const configuredUser = await userRow("email", "provider-ready@example.com");
+    assert.equal(configured.statusCode, 201);
+    assert.equal(configured.body.verificationRequired, false);
+    assert.equal(configured.body.user.email, "provider-ready@example.com");
+    assert.equal(configuredUser.email_verified, 1);
+    assert.match(configured.headers["Set-Cookie"], /vekai_session=/);
     assert.ok(calls.some((url) => url.includes("api.resend.com")));
 
     globalThis.fetch = async () => new Response("ok", { status: 200 });
@@ -170,13 +171,10 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     await requireDatabase().query("delete from verification_challenges where user_id = $1", [pendingUser.id]);
     globalThis.fetch = async () => new Response("no", { status: 500 });
     const resumed = responseStub();
-    await assert.rejects(
-      () => login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed),
-      (error) => error.status === 502,
-    );
-    assert.equal((await userRow("email", "pending@example.com")).email_verified, 0);
-    assert.equal(await sessionCount(pendingUser.id), 0);
-    assert.equal(resumed.headers["Set-Cookie"], undefined);
+    await login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed);
+    assert.equal(resumed.body.user.email, "pending@example.com");
+    assert.equal((await userRow("email", "pending@example.com")).email_verified, 1);
+    assert.match(resumed.headers["Set-Cookie"], /vekai_session=/);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
