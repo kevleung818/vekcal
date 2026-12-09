@@ -211,14 +211,6 @@ function deliveryUnavailable(error) {
   return error?.status === 502 || error?.status === 503;
 }
 
-async function activateAccount(userId, response) {
-  const db = requireDatabase();
-  await db.query("update users set email_verified = true, phone_verified = true where id = $1", [userId]);
-  await createSession(userId, response);
-  const stored = await db.query("select * from users where id = $1", [userId]);
-  return stored.rows[0];
-}
-
 async function sendCode(user, purpose) {
   const db = requireDatabase();
   const contactType = user.email ? "email" : "phone";
@@ -373,10 +365,8 @@ export async function signup(request, response) {
   try {
     await sendCode(user, "signup");
   } catch (error) {
-    if (!deliveryUnavailable(error)) throw error;
-    const stored = await activateAccount(id, response);
-    response.status(201).json({ verificationRequired: false, user: safeUser(stored) });
-    return;
+    if (deliveryUnavailable(error)) await db.query("delete from users where id = $1", [id]);
+    throw error;
   }
   response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
 }
@@ -441,14 +431,7 @@ export async function login(request, response) {
   }
   const verified = identifier.type === "email" ? user.email_verified : user.phone_verified;
   if (!verified) {
-    try {
-      await sendCode(user, "signup");
-    } catch (error) {
-      if (!deliveryUnavailable(error)) throw error;
-      const stored = await activateAccount(user.id, response);
-      response.json({ user: safeUser(stored) });
-      return;
-    }
+    await sendCode(user, "signup");
     return response.status(403).json({ verificationRequired: true, message: "請先完成帳戶驗證，再登入。" });
   }
   await createSession(user.id, response);

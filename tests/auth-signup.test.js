@@ -148,14 +148,12 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
       return new Response("no", { status: 500 });
     };
     const configured = responseStub();
-    await signup(signupBody("provider-ready@example.com"), configured);
-    const configuredUser = await userRow("email", "provider-ready@example.com");
-    assert.equal(configured.statusCode, 201);
-    assert.equal(configured.body.verificationRequired, false);
-    assert.equal(configured.body.user.email, "provider-ready@example.com");
-    assert.equal(configuredUser.email_verified, 1);
-    assert.equal(await sessionCount(configuredUser.id), 1);
-    assert.match(configured.headers["Set-Cookie"], /vekai_session=/);
+    await assert.rejects(
+      () => signup(signupBody("provider-ready@example.com"), configured),
+      (error) => error.status === 502,
+    );
+    assert.equal(await userRow("email", "provider-ready@example.com"), undefined);
+    assert.equal(configured.headers["Set-Cookie"], undefined);
     assert.ok(calls.some((url) => url.includes("api.resend.com")));
 
     globalThis.fetch = async () => new Response("ok", { status: 200 });
@@ -166,9 +164,13 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     await requireDatabase().query("delete from verification_challenges where user_id = $1", [pendingUser.id]);
     globalThis.fetch = async () => new Response("no", { status: 500 });
     const resumed = responseStub();
-    await login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed);
-    assert.equal(resumed.body.user.email, "pending@example.com");
-    assert.match(resumed.headers["Set-Cookie"], /vekai_session=/);
+    await assert.rejects(
+      () => login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed),
+      (error) => error.status === 502,
+    );
+    assert.equal((await userRow("email", "pending@example.com")).email_verified, 0);
+    assert.equal(await sessionCount(pendingUser.id), 0);
+    assert.equal(resumed.headers["Set-Cookie"], undefined);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
