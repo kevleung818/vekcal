@@ -13,8 +13,10 @@ function httpError(message, status) {
   return error;
 }
 
-export function paywallEnabled() {
-  return process.env.PAYWALL_ENABLED !== "false";
+export function paywallEnabled(request) {
+  if (process.env.PAYWALL_ENABLED !== "false" || process.env.NODE_ENV === "production") return true;
+  const host = String(request?.get?.("host") || request?.headers?.host || "");
+  return !/^(localhost|127\.0\.0\.1)(?::\d+)?$/.test(host);
 }
 
 function stripeClient() {
@@ -87,7 +89,7 @@ export async function createCheckout(request, response) {
   if (!price) throw httpError("請選擇有效的測算服務。", 400);
   const locale = String(request.body?.locale ?? "zh-TW");
   const result = buildReadingResult(service, request.body?.input, locale);
-  if (!paywallEnabled()) {
+  if (!paywallEnabled(request)) {
     const { readingId } = await saveReading({
       userId: request.user.id,
       service,

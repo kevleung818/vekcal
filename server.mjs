@@ -55,13 +55,15 @@ const contentSecurityPolicy = [
   "worker-src 'self'",
 ].join("; ");
 
-app.use((_request, response, next) => {
+app.use((request, response, next) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   response.setHeader("X-Frame-Options", "DENY");
   response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   response.setHeader("Content-Security-Policy", contentSecurityPolicy);
-  if (production) response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if (production || request.secure) {
+    response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 });
 
@@ -79,10 +81,10 @@ app.use("/api", (_request, response, next) => {
   next();
 });
 
-app.get("/api/config", (_request, response) => {
+app.get("/api/config", (request, response) => {
   response.json({
-    billingRequired: paywallEnabled(),
-    checkoutAvailable: paywallEnabled() && Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET),
+    billingRequired: paywallEnabled(request),
+    checkoutAvailable: paywallEnabled(request) && Boolean(pool && process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET),
     price: { amount: 81, currency: "HKD", perCalculation: true },
     products: [
       { id: "single", name: "單個易經算", amount: 89, currency: "HKD" },
@@ -157,12 +159,13 @@ app.get("*", (request, response, next) => {
   });
 });
 
-app.use((error, _request, response, _next) => {
+app.use((error, request, response, _next) => {
   if (response.headersSent) return;
   const status = Number.isInteger(error.status) ? error.status : 500;
   if (status >= 500) console.error("Request failed:", error);
+  const hideDetail = (production || request.secure) && !error.expose;
   response.status(status).json({
-    error: status >= 500 && production && !error.expose ? "目前無法完成此操作，請稍後再試。" : error.message,
+    error: status >= 500 && hideDetail ? "目前無法完成此操作，請稍後再試。" : error.message,
   });
 });
 

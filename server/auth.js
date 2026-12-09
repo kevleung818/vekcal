@@ -74,16 +74,26 @@ function getCookie(request, name) {
   return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : "";
 }
 
-function setSessionCookie(response, token, maxAge) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+function requestIsHttps(request) {
+  if (request?.secure) return true;
+  const forwarded = request?.headers?.["x-forwarded-proto"];
+  const proto = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return String(proto || "").split(",")[0].trim() === "https";
+}
+
+function secureCookieSuffix(request) {
+  return process.env.NODE_ENV === "production" || requestIsHttps(request) ? "; Secure" : "";
+}
+
+function setSessionCookie(response, token, maxAge, request) {
   response.setHeader(
     "Set-Cookie",
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`,
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secureCookieSuffix(request)}`,
   );
 }
 
-function setGithubStateCookie(response, state, maxAge) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+function setGithubStateCookie(response, state, maxAge, request) {
+  const secure = secureCookieSuffix(request);
   response.append(
     "Set-Cookie",
     `${GITHUB_STATE_COOKIE}=${encodeURIComponent(state)}; HttpOnly; SameSite=Lax; Path=/api/auth/github; Max-Age=${maxAge}${secure}`,
@@ -97,7 +107,7 @@ function adminLoginRedirect(response, code) {
   response.redirect(303, appUrl.toString());
 }
 
-export function startGithubAdminLogin(_request, response) {
+export function startGithubAdminLogin(request, response) {
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId || !process.env.GITHUB_CLIENT_SECRET || !process.env.APP_URL) {
     return adminLoginRedirect(response, "not-configured");
@@ -105,7 +115,7 @@ export function startGithubAdminLogin(_request, response) {
   if (!process.env.ADMIN_EMAILS?.trim()) return adminLoginRedirect(response, "not-configured");
 
   const state = crypto.randomBytes(32).toString("base64url");
-  setGithubStateCookie(response, state, 600);
+  setGithubStateCookie(response, state, 600, request);
   const redirectUri = new URL("/api/auth/github/callback", process.env.APP_URL).toString();
   const authorizationUrl = new URL("https://github.com/login/oauth/authorize");
   authorizationUrl.searchParams.set("client_id", clientId);
@@ -117,7 +127,7 @@ export function startGithubAdminLogin(_request, response) {
 
 export async function finishGithubAdminLogin(request, response) {
   const cookieState = getCookie(request, GITHUB_STATE_COOKIE);
-  setGithubStateCookie(response, "", 0);
+  setGithubStateCookie(response, "", 0, request);
   const requestState = String(request.query.state || "");
   if (
     !/^[\w-]{43}$/.test(requestState)
@@ -190,13 +200,13 @@ export async function finishGithubAdminLogin(request, response) {
   );
   const user = userResult.rows[0];
   if (!user) return adminLoginRedirect(response, "account-required");
-  await createSession(user.id, response);
+  await createSession(user.id, response, request);
   const appRedirect = new URL("/", appUrl);
   appRedirect.hash = "admin";
   return response.redirect(303, appRedirect.toString());
 }
 
-async function createSession(userId, response) {
+async function createSession(userId, response, request) {
   const db = requireDatabase();
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
@@ -204,7 +214,7 @@ async function createSession(userId, response) {
     "insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)",
     [crypto.createHash("sha256").update(token).digest("hex"), userId, expiresAt],
   );
-  setSessionCookie(response, token, SESSION_TTL_MS / 1000);
+  setSessionCookie(response, token, SESSION_TTL_MS / 1000, request);
 }
 
 function deliveryUnavailable(error) {
@@ -346,7 +356,10 @@ export async function signup(request, response) {
       [id, identifier.type === "email" ? identifier.value : null, identifier.type === "phone" ? identifier.value : null, passwordHash, displayName, genderIdentity],
     );
   } catch (error) {
-    if (error.code === "23505") throw httpError("此電子郵件或手機號碼已建立帳戶。", 409);
+    if (error.code === "23505") {
+      response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
+      return;
+    }
     throw error;
   }
   const user = { id, email: identifier.type === "email" ? identifier.value : null, phone: identifier.type === "phone" ? identifier.value : null };
@@ -357,7 +370,7 @@ export async function signup(request, response) {
       "update users set email_verified = true, phone_verified = true where id = $1",
       [id],
     );
-    await createSession(id, response);
+    await createSession(id, response, request);
     const stored = await db.query("select * from users where id = $1", [id]);
     response.status(201).json({ verificationRequired: false, user: safeUser(stored.rows[0]) });
     return;
@@ -408,7 +421,7 @@ export async function verifyAccount(request, response) {
     [user.id],
   );
   await db.query("delete from verification_challenges where user_id = $1", [user.id]);
-  await createSession(user.id, response);
+  await createSession(user.id, response, request);
   response.json({ user: safeUser({ ...user, [identifier.type === "email" ? "email_verified" : "phone_verified"]: true }) });
 }
 
@@ -434,7 +447,7 @@ export async function login(request, response) {
     await sendCode(user, "signup");
     return response.status(403).json({ verificationRequired: true, message: "請先完成帳戶驗證，再登入。" });
   }
-  await createSession(user.id, response);
+  await createSession(user.id, response, request);
   response.json({ user: safeUser(user) });
 }
 
@@ -444,7 +457,7 @@ export async function logout(request, response) {
     const hash = crypto.createHash("sha256").update(token).digest("hex");
     await pool.query("delete from sessions where token_hash = $1", [hash]);
   }
-  setSessionCookie(response, "", 0);
+  setSessionCookie(response, "", 0, request);
   response.status(204).end();
 }
 

@@ -101,6 +101,12 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     await login({ body: { identifier: "local@example.com", password: "correct-horse-battery" } }, signedIn);
     assert.equal(signedIn.body.user.email, "local@example.com");
     assert.match(signedIn.headers["Set-Cookie"], /vekai_session=/);
+    const duplicate = responseStub();
+    await signup(signupBody("local@example.com"), duplicate);
+    assert.equal(duplicate.statusCode, 201);
+    assert.equal(duplicate.body.verificationRequired, true);
+    assert.equal(duplicate.headers["Set-Cookie"], undefined);
+    assert.equal(duplicate.body.user, undefined);
     const phoneSignup = responseStub();
     await signup(signupBody("98070001"), phoneSignup);
     assert.equal((await userRow("phone", "+85298070001")).phone, "+85298070001");
