@@ -36,51 +36,27 @@ function toggleTheme() {
   window.dispatchEvent(new CustomEvent("vekai:theme-change", { detail: { theme: state.theme } }));
 }
 
-const DEMO_MOBILES = Array.from({ length: 20 }, () => "91234567");
+if (!Array.isArray(state.mobiles) || state.mobiles.length !== 20) state.mobiles = Array.from({ length: 20 }, () => "");
 
-if (!Array.isArray(state.mobiles)) state.mobiles = [...DEMO_MOBILES];
-
-function pairTable(values) {
-  return Array.from({ length: 10 }, (_, index) => {
-    const left = values[index] ?? "";
-    const right = values[index + 10] ?? "";
-    const stripe = index % 3 === 0 ? " is-stripe" : "";
-    return `<div class="pair-line${stripe}">
-      <span>${index + 1}</span>
-      <input name="mobile" type="tel" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="號碼 ${index + 1}" value="${escapeHtml(left)}">
-      <span>${index + 11}</span>
-      <input name="mobile" type="tel" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="號碼 ${index + 11}" value="${escapeHtml(right)}">
-    </div>`;
-  }).join("");
+function numberSheet(values, start) {
+  return `<div class="pair-sheet">${Array.from({ length: 10 }, (_, index) => {
+    const number = start + index;
+    const value = values[number - 1] ?? "";
+    return `<label class="pair-line"><span>${number}</span><input name="mobile" type="tel" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="號碼 ${number}" value="${escapeHtml(value)}"></label>`;
+  }).join("")}</div>`;
 }
 
 function render() {
-  const values = state.mobiles.length === 20 ? state.mobiles : [...DEMO_MOBILES];
-  app.innerHTML = `<form class="design-card design-card--bundle mag-card mag-card--paper" id="bundle-form">
-    <div class="mag-card__inner">
-      ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
-      <p class="mag-kicker">整合廿易經算</p>
-      <p class="mag-price">HK$<span>390</span></p>
-      <div class="bundle-entry">
-        <label class="design-card-label" id="bundle-label" for="bundle-spot">篩選號碼</label>
-        <input id="bundle-spot" class="bundle-spot" type="text" inputmode="numeric" maxlength="15" aria-labelledby="bundle-label" autocomplete="off" placeholder="98765432" value="${escapeHtml(state.spot || "")}">
-      </div>
-      <div class="pair-table" aria-label="二十個手機號碼">${pairTable(values)}</div>
-      <button class="design-submit" type="submit"><span>測算</span><span>HK$390</span></button>
-    </div>
+  const values = state.mobiles.length === 20 ? state.mobiles : Array.from({ length: 20 }, () => "");
+  app.innerHTML = `<form class="design-card design-card--bundle" id="bundle-form">
+    ${state.notice ? `<p class="portal-error" role="alert">${escapeHtml(state.notice)}</p>` : ""}
+    <p class="design-card-label">以手機號碼做易經算</p>
+    <div class="pair-sheets" aria-label="二十個手機號碼">${numberSheet(values, 1)}${numberSheet(values, 11)}</div>
+    <button class="design-submit" type="submit"><span>測算</span><span>HK390</span></button>
   </form>`;
 }
 
 app.addEventListener("input", (event) => {
-  if (event.target.classList.contains("bundle-spot")) {
-    state.spot = event.target.value;
-    const query = event.target.value.replace(/\D/g, "");
-    app.querySelectorAll(".pair-line").forEach((row) => {
-      const values = [...row.querySelectorAll("input")].map((input) => input.value.replace(/\D/g, ""));
-      row.hidden = query.length > 0 && values.every((value) => !value.includes(query));
-    });
-    return;
-  }
   if (event.target.name === "mobile") {
     state.mobiles = [...app.querySelectorAll("[name=mobile]")].map((input) => input.value);
   }

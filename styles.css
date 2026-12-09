@@ -803,58 +803,63 @@ body.design-shell[data-lens="relationship"] .radar text:not([data-axis="relation
 .reading-prose h4 { margin: 0; color: #f99c06; font-size: 12px; font-weight: 500; }
 .reading-prose p { margin: 0 0 2px; color: #111; font-size: 14px; line-height: 1.45; }
 body.design-shell .portal-error { color: #d10d0d; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 @media (max-width: 980px) {
   .result-grid { grid-template-columns: 1fr; }
-  .design-title__name { font-size: 30px; }
-  .design-title__motto { font-size: 18px; }
 }
 @media (max-width: 720px) {
-  body.design-shell #portal .portal-main.design-main,
-  body.design-shell #app,
-  body.design-shell .portal-notice { width: calc(100% - 24px); margin-left: 12px; }
   .design-title__motto { display: block; margin: 4px 0 0; }
-  .design-bar { height: 64px; padding: 0 12px; }
+  .design-bar { height: 56px; padding: 0 12px; }
   .design-logo img { width: 44px; height: 44px; }
-  .result-board { grid-template-columns: 1fr; }
   .result-kicker--spacer { display: none; }
   .radar-wrap { justify-self: center; }
-  .result-index, .result-phone { font-size: 28px; }
 }
 
-/* Flipboard magazine: full-bleed panels, one idea per card. */
-html { scroll-padding-top: 64px; }
+/* Flipboard magazine: full-bleed cards, page-one composition. */
+html { scroll-padding-top: 56px; }
+html:has(body.design-shell[data-portal-view="result"]) { scroll-snap-type: y proximity; }
 body.design-shell {
-  --mag-bar: 64px;
-  background: #0c0c0b;
-  color: #f6f1e7;
+  --mag-bar: 56px;
+  background: #fff;
+  color: #1a1206;
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
 }
 body.design-shell .design-bar {
   height: var(--mag-bar);
-  padding: 0 20px;
-  background: #0c0c0b;
-  color: #f6f1e7;
+  padding: 0 16px;
+  background: #fff;
+  color: #111;
   border-bottom: 0;
 }
-body.design-shell .design-logo img { width: 44px; height: 44px; }
-body.design-shell .design-menu span { background: #f6f1e7; }
+body.design-shell .design-logo img { width: 40px; height: 40px; }
+body.design-shell .design-menu span { background: #111; }
 body.design-shell .design-menu-panel {
   top: calc(100% + 8px);
-  background: #171714;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .08);
 }
 body.design-shell .design-menu-panel a,
-body.design-shell .design-menu-panel button { color: #f6f1e7; font-size: 16px; }
+body.design-shell .design-menu-panel button { color: #111; font-size: 15px; }
 body.design-shell .design-menu-panel a:hover,
-body.design-shell .design-menu-panel button:hover { background: #2a2a26; }
+body.design-shell .design-menu-panel button:hover { background: #f6f6f6; }
 body.design-shell .portal-notice {
   width: auto;
   margin: 0;
-  padding: 14px 20px;
+  padding: 12px 16px;
   background: #f29500;
-  color: #1a1206;
+  color: #fff;
   font-weight: 700;
 }
 body.design-shell #portal .portal-main.design-main,
@@ -866,272 +871,295 @@ body.design-shell .portal-notice {
 body.design-shell #portal .portal-main.design-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0 0 12px;
+  gap: 0;
+  padding: 0 0 24px;
+  background: #fff;
 }
-body.design-shell #app { padding: 0 0 12px; background: transparent; }
-body.design-shell[data-portal-view="yijing"] #app { margin-top: 12px; padding-top: 0; }
+body.design-shell #app {
+  padding: 0 16px 32px;
+  background: #fff;
+}
+body.design-shell[data-portal-view="yijing"] #app { margin-top: 0; padding-top: 0; }
 body.design-shell #portal-page,
 body.design-shell .mag-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   margin: 0;
   padding: 0;
-  background: transparent;
+  background: #f2f2f2;
 }
 body.design-shell #portal-page[hidden],
 body.design-shell #number-product[hidden],
 body.design-shell #app[hidden],
 body.design-shell .design-intro[hidden],
 body.design-shell .design-chips[hidden],
-body.design-shell .design-navline[hidden],
 body.design-shell .design-menu-panel[hidden] { display: none !important; }
 
-.mag-card {
-  width: 100%;
-  min-height: calc(100dvh - 64px);
-  margin: 0;
-  padding: clamp(28px, 5vw, 64px);
-  scroll-snap-align: start;
-  scroll-margin-top: 64px;
-  box-sizing: border-box;
+.design-intro {
+  width: min(430px, 100%);
+  margin: 0 auto;
+  padding: 4px 16px 12px;
+  background: #fff;
+  text-align: center;
 }
-html { scroll-snap-type: y proximity; }
-.mag-card__inner { width: min(1040px, 100%); margin: 0 auto; }
-.mag-card--cover { background: #f29500; color: #1a1206; display: flex; align-items: center; }
-.mag-card--paper { background: #f6f1e7; color: #1a1206; }
-body.design-shell #number-product.mag-card--paper { display: flex; align-items: center; }
-.mag-card--story,
-.mag-card--prose { background: #fffdf8; color: #1a1206; }
-.mag-card--ink { background: #171714; color: #f6f1e7; }
-.mag-card--lead { min-height: 0; padding: 32px clamp(28px, 5vw, 64px) 8px; }
-.mag-card--lead h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); font-weight: 900; line-height: 1; }
-.mag-issue {
-  margin: 0 0 18px;
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
+.design-hero { position: relative; }
+.design-title__service {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  margin: 0;
+  color: #f29500;
   font-size: 13px;
-  font-weight: 800;
-  letter-spacing: .28em;
-}
-body.design-shell .mag-card--cover .design-kicker {
-  margin: 0;
-  color: #1a1206;
-  font-size: clamp(16px, 2vw, 20px);
   font-weight: 700;
-  letter-spacing: .08em;
 }
-body.design-shell .design-title { margin: 10px 0 28px; }
+body.design-shell[data-portal-view="yijing"] .design-title__service { display: none; }
+body.design-shell .design-title { margin: 0 0 12px; line-height: 1.15; }
 body.design-shell .design-title__name {
   display: block;
-  color: #1a1206;
-  font-size: clamp(56px, 9vw, 108px);
-  font-weight: 900;
-  line-height: .92;
-  letter-spacing: -.04em;
+  color: #f5a000;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 body.design-shell .design-title__motto {
   display: block;
-  margin: 18px 0 0;
-  color: #1a1206;
-  font-size: clamp(28px, 4vw, 48px);
-  font-weight: 700;
-  line-height: 1.2;
+  margin: 2px 0 0;
+  color: #c4a574;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
 }
-body.design-shell .design-navline { display: block; }
-body.design-shell .design-tabs.mag-products {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  width: 100%;
+body.design-shell .design-intro .design-chips { justify-content: center; margin: 0 0 10px; }
+body.design-shell .design-intro .design-chip {
+  background: #f29500;
+  color: #fff;
+  border-color: #f29500;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 4px 10px;
 }
-body.design-shell .design-tabs.mag-products a {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 148px;
-  padding: 18px 18px 16px;
-  border-radius: 0;
-  background: #1a1206;
-  color: #f6f1e7;
-  font-size: clamp(18px, 2vw, 24px);
-  font-weight: 700;
-}
-body.design-shell .design-tabs.mag-products a strong {
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: clamp(36px, 5vw, 56px);
-  font-weight: 800;
-  letter-spacing: -.04em;
-  line-height: .9;
-}
-body.design-shell .design-tabs.mag-products a[aria-current="page"] {
-  background: #fffdf8;
-  color: #1a1206;
-}
-body.design-shell .mag-card--cover .design-chips { margin-top: 22px; }
-body.design-shell .mag-card--cover .design-chip { background: #1a1206; color: #fff; border-color: #1a1206; font-size: 14px; padding: 6px 14px; }
-body.design-shell .mag-card--cover .design-chip.is-outline { background: transparent; color: #1a1206; border-color: #1a1206; }
-.mag-kicker {
-  margin: 0 0 10px;
+body.design-shell .design-intro .design-chip.is-outline {
+  background: #fff;
   color: #f29500;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: .16em;
 }
-.mag-price {
-  margin: 0 0 12px;
-  color: #f29500;
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: clamp(84px, 16vw, 168px);
-  font-weight: 800;
-  letter-spacing: -.06em;
-  line-height: .82;
+body.design-shell .design-intro .design-tabs {
+  justify-content: center;
+  gap: 4px;
 }
-.mag-price span { font-size: 1em; }
-body.design-shell .design-card-label { color: #1a1206; font-size: clamp(20px, 2.4vw, 28px); font-weight: 700; }
-body.design-shell .design-field-label { margin-top: 22px; color: #1a1206; font-size: 16px; }
-body.design-shell .design-card--single,
-body.design-shell .mag-card .design-card--single {
-  max-width: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+body.design-shell .design-intro .design-tabs a {
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
   background: transparent;
-  padding: 0;
+  color: #9aa0a6;
+  font-size: 14px;
+  font-weight: 700;
 }
-body.design-shell .design-card.mag-card {
-  max-width: none;
+body.design-shell .design-intro .design-tabs a[aria-current="page"] {
+  background: #f1f5f9;
+  color: #f29500;
+}
+
+body.design-shell .number-product { padding: 0 16px; background: #fff; }
+body.design-shell .design-card--single,
+body.design-shell .design-card--bundle {
+  width: min(430px, 100%);
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: none;
+}
+body.design-shell .design-card--single {
+  max-width: 430px;
+  border: 1px solid #e6eef5;
+  border-radius: 12px;
+  padding: 16px 16px 14px;
+}
+body.design-shell .design-card--bundle {
+  max-width: 430px;
   border: 0;
   border-radius: 0;
-  box-shadow: none;
+  padding: 0 0 8px;
+}
+body.design-shell .design-card-label {
+  margin: 0 0 10px;
+  color: #222;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
 }
 body.design-shell .design-card--single input[type="tel"] {
-  height: 72px;
-  margin: 8px 0 18px;
-  padding: 0 16px;
-  border: 0;
-  border-bottom: 3px solid #1a1206;
-  border-radius: 0;
-  background: transparent;
-  color: #1a1206;
+  width: 100%;
+  height: 42px;
+  margin: 0 0 12px;
+  padding: 0 12px;
+  border: 1px solid #d5dde8;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
   font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
 }
-body.design-shell .design-card--single input[type="tel"]::placeholder { color: #8a8172; }
+body.design-shell .design-card--single input[type="tel"]::placeholder { color: #9aa0a6; font-weight: 500; }
 body.design-shell .design-submit {
-  height: 64px;
-  border-radius: 0;
-  background: #1a1206;
-  color: #f6f1e7;
-  font-size: 20px;
-  font-weight: 800;
-}
-body.design-shell .design-submit:hover:not(:disabled) { background: #000; }
-body.design-shell .mag-card--paper .design-submit { background: #f29500; color: #1a1206; }
-body.design-shell .mag-card--paper .design-submit:hover:not(:disabled) { background: #ffb020; }
-.bundle-entry { align-items: flex-end; margin: 8px 0 18px; }
-body.design-shell .bundle-spot {
-  width: min(100%, 240px);
-  height: 48px;
-  border: 0;
-  border-bottom: 3px solid #f29500;
-  border-radius: 0;
-  background: transparent;
-  color: #1a1206;
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: 22px;
+  height: 44px;
+  border-radius: 8px;
+  background: #f29500;
+  color: #fff;
+  font-size: 16px;
   font-weight: 700;
 }
-.pair-table { margin: 8px 0 22px; border: 2px solid #f29500; background: #fffdf8; }
-.pair-line { min-height: 52px; border-bottom: 1px solid #f29500; }
-.pair-line.is-stripe { background: #fff6e8; }
-.pair-line span { color: #1a1206; font-family: Montserrat, sans-serif; font-size: 18px; font-weight: 800; }
-body.design-shell .pair-line input { color: #1a1206; font-size: 18px; font-weight: 700; }
+body.design-shell .design-submit:hover:not(:disabled) { background: #ffb020; }
+
+.pair-sheets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.pair-sheet { border: 1px solid #f29500; background: #fff; }
+.pair-line {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  min-height: 32px;
+  border-bottom: 1px solid #f29500;
+  background: #fff;
+}
+.pair-sheet .pair-line:last-child { border-bottom: 0; }
+.pair-line span {
+  color: #f29500;
+  font-family: Montserrat, "Noto Sans TC", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+body.design-shell .pair-line input {
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #111;
+  font-family: Montserrat, "Noto Sans TC", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+body.design-shell .pair-line input:focus { color: #111; background: #fff8ef; }
 .pair-line > :not(:last-child) { box-shadow: inset -1px 0 #f29500; }
 
-.story-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.story-service { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: .12em; }
+.mag-card {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 14px 20px;
+  box-sizing: border-box;
+  background: #fff;
+  color: #1a1206;
+}
+.mag-card__inner { width: min(430px, 100%); margin: 0 auto; }
+.mag-card--story {
+  display: flex;
+  align-items: flex-start;
+  scroll-snap-align: start;
+  scroll-margin-top: 56px;
+  background: #fff;
+  padding-bottom: 12px;
+}
+.mag-card--prose { background: #fff; padding: 18px 16px 28px; }
+.mag-page .mag-card--prose:nth-child(even) { background: #f3f3f3; }
+.mag-card--ink { background: #171714; color: #f6f1e7; }
+.mag-card--lead { min-height: 0; padding: 28px 20px 8px; }
+.mag-card--lead h1 { margin: 0; font-size: clamp(36px, 6vw, 56px); font-weight: 900; line-height: 1; }
+.mag-kicker {
+  margin: 0 0 6px;
+  color: #c4a574;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.story-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.story-head--back .result-toolbar { min-height: 0; }
+.story-head--back + .story-service { margin: 0 0 2px; }
+.story-service { margin: 0; color: #f29500; font-size: 13px; font-weight: 700; letter-spacing: 0; }
 .story-phone {
   margin: 0;
   color: #f29500;
   font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: clamp(40px, 7vw, 76px);
-  font-weight: 800;
-  line-height: .85;
-  letter-spacing: -.04em;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
 }
 .story-title {
-  margin: 18px 0 8px;
+  margin: 2px 0 8px;
   color: #f29500;
-  font-size: clamp(48px, 7vw, 84px);
-  font-weight: 900;
-  line-height: .95;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
   text-align: center;
 }
-body.design-shell .result-toolbar { min-height: 48px; }
+body.design-shell .result-toolbar { min-height: 28px; justify-content: flex-start; }
 body.design-shell .result-back {
   border: 0;
   background: transparent;
-  color: #f29500;
-  font-size: 42px;
+  color: #f5a623;
+  font-size: 28px;
   line-height: 1;
   cursor: pointer;
   text-decoration: none;
-}
-body.design-shell .design-reset {
-  min-width: 0;
-  height: auto;
   padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #1a1206 !important;
-  font-size: 16px !important;
-  font-weight: 800;
 }
 body.design-shell .result-board {
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px) minmax(0, 1fr);
-  gap: 12px 20px;
+  grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr);
+  gap: 2px 6px;
   align-items: center;
 }
 body.design-shell .mag-card--story .radar,
-body.design-shell .result-grid .radar { width: min(100%, 300px); height: auto; }
+body.design-shell .radar-wrap .radar { width: 150px; height: 150px; margin: 0 auto; }
 body.design-shell .result-side h3 {
-  margin: 0 0 10px;
-  color: #6d675c;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: .18em;
+  margin: 0 0 4px;
+  color: #8a8a8a;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
-body.design-shell .hex-name { color: #1a1206; font-size: clamp(22px, 2.6vw, 34px); font-weight: 900; line-height: 1.25; }
-body.design-shell .hex-title { color: #1a1206; font-size: clamp(15px, 1.6vw, 18px); line-height: 1.45; }
+body.design-shell .hex-name { color: #4a4a4a; font-size: 13px; font-weight: 700; line-height: 1.3; }
+body.design-shell .hex-title { color: #222; font-size: 11px; line-height: 1.35; }
 body.design-shell .hex-title--hot { color: #e10600; }
-body.design-shell .hex-rule { margin: 14px 0; background: #1a1206; }
-.story-chips { margin-top: 18px; }
+body.design-shell .hex-chevron { color: #f29500; }
+body.design-shell .hex-rule { margin: 8px 0; background: #d0d0d0; }
 .mag-more {
   display: block;
-  margin: 22px 0 0 auto;
+  margin: 6px 0 0 auto;
   padding: 0;
   border: 0;
   background: transparent;
-  color: #f29500;
+  color: #f5a623;
   font: inherit;
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
 .prose-name {
-  margin: 0 0 28px;
-  font-size: clamp(40px, 6vw, 72px);
-  font-weight: 900;
-  line-height: 1.05;
+  margin: 0 0 16px;
+  color: #8d8d8d;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
 }
-.prose-name .hex-title { display: inline; margin-left: 12px; font-size: .42em; font-weight: 700; vertical-align: middle; }
-.prose-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 48px; }
-.prose-grid h3 { margin: 0 0 8px; color: #f29500; font-size: 20px; font-weight: 800; }
-.prose-grid p { margin: 0; color: inherit; font-size: 18px; line-height: 1.6; }
+.prose-name .hex-title { display: inline; margin-left: 8px; font-size: .55em; font-weight: 500; vertical-align: middle; }
+.prose-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+.prose-grid h3 { margin: 0 0 4px; color: #f29500; font-size: 14px; font-weight: 700; }
+.prose-grid p { margin: 0; color: #222; font-size: 13px; line-height: 1.55; }
 body.design-shell .mag-card--ink .prose-name,
 body.design-shell .mag-card--ink h1,
 body.design-shell .mag-card--ink h2,
@@ -1174,7 +1202,7 @@ body.design-shell .portal-page-card.mag-card--split h1,
 .mag-split__hero h1 {
   margin: 12px 0 0;
   color: #f29500;
-  font-size: clamp(56px, 8vw, 104px);
+  font-size: clamp(48px, 8vw, 88px);
   font-weight: 900;
   line-height: .92;
 }
@@ -1198,7 +1226,7 @@ body.design-shell .mag-card .button--primary {
   width: 100%;
   height: 56px;
   margin-top: 16px;
-  border-radius: 0;
+  border-radius: 8px;
   background: #f29500;
   color: #1a1206;
   font-size: 18px;
@@ -1208,12 +1236,12 @@ body.design-shell .text-button { color: #f29500; font-size: 16px; font-weight: 8
 body.design-shell .portal-consent { color: #1a1206; font-size: 14px; line-height: 1.5; }
 .portal-profile-results { display: inline-block; margin-bottom: 12px; color: #f29500; font-size: 18px; font-weight: 800; }
 
-.mag-index { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.mag-index { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding: 10px; }
 body.design-shell .portal-record,
 .receipt-card,
 .mag-stat {
-  min-height: 42vh;
-  padding: 22px;
+  min-height: 180px;
+  padding: 18px;
   border: 0;
   background: #f29500;
   color: #1a1206;
@@ -1234,52 +1262,28 @@ body.design-shell .portal-record strong,
 .receipt-card p,
 .receipt-card strong,
 .receipt-card span,
-.receipt-card time {
-  color: #1a1206;
-}
+.receipt-card time { color: #1a1206; }
 body.design-shell .portal-record span,
-.receipt-card p {
-  font-size: clamp(28px, 3vw, 40px);
-  font-weight: 900;
-  line-height: 1.15;
-}
-body.design-shell .portal-record strong {
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-}
-.receipt-card strong {
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-weight: 800;
-}
-.receipt-card strong { font-size: clamp(40px, 5vw, 64px); letter-spacing: -.04em; }
+.receipt-card p { font-size: 22px; font-weight: 800; line-height: 1.2; }
+body.design-shell .portal-record strong,
 .receipt-card span,
-.receipt-card time { font-size: 15px; font-weight: 700; }
-.mag-stat span { font-size: 14px; font-weight: 800; letter-spacing: .08em; }
-.mag-stat strong {
-  font-family: Montserrat, "Noto Sans TC", sans-serif;
-  font-size: clamp(40px, 5vw, 72px);
-  font-weight: 800;
-  letter-spacing: -.04em;
-}
-body.design-shell .admin-table-section h2 { margin: 0 0 16px; font-size: clamp(32px, 4vw, 48px); font-weight: 900; }
+.receipt-card time { font-family: Montserrat, "Noto Sans TC", sans-serif; font-size: 13px; font-weight: 700; }
+.receipt-card strong { font-size: 36px; letter-spacing: -.04em; }
+.mag-stat span { font-size: 13px; font-weight: 800; }
+.mag-stat strong { font-family: Montserrat, "Noto Sans TC", sans-serif; font-size: 32px; font-weight: 800; }
+body.design-shell .admin-table-section h2 { margin: 0 0 16px; font-size: 28px; font-weight: 900; }
 body.design-shell .admin-dashboard-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
 body.design-shell table { width: 100%; border-collapse: collapse; font-size: 15px; }
 body.design-shell th,
 body.design-shell td { padding: 12px 8px; border-bottom: 1px solid rgba(26, 18, 6, .14); text-align: left; vertical-align: top; }
 body.design-shell th { color: #6d675c; font-size: 12px; letter-spacing: .08em; }
 body.design-shell td small { display: block; color: #6d675c; }
-body.design-shell .portal-error { color: #e10600; font-size: 15px; font-weight: 700; }
+body.design-shell .portal-error { color: #e10600; font-size: 14px; font-weight: 700; }
 
 @media (max-width: 800px) {
-  body.design-shell .design-tabs.mag-products,
-  .prose-grid,
   body.design-shell .mag-card--split { grid-template-columns: 1fr; }
-  body.design-shell .result-board { grid-template-columns: 1fr; }
-  .story-head { align-items: flex-start; flex-direction: column; }
-  .mag-split__hero { min-height: 168px; }
-  body.design-shell .design-title__motto { display: block; }
+  .mag-split__hero { min-height: 140px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; scroll-snap-type: none; }
+  html:has(body.design-shell[data-portal-view="result"]) { scroll-snap-type: none; }
 }
