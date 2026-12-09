@@ -25,7 +25,7 @@ Create a Render Web Service from this repository and a Render PostgreSQL databas
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` from a GitHub OAuth App with callback URL `<APP_URL>/api/auth/github/callback`
 - `PAYWALL_ENABLED=true`
 - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` from Stripe (test keys first)
-- `RESEND_API_KEY` and `EMAIL_FROM` for email verification
+- `RESEND_API_KEY` (sending-only key for vekcompany.com) and `EMAIL_FROM=Vekai <vek@vekcompany.com>` for email verification
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for mobile verification
 
 The database schema is applied on server startup. 單個易經算 is HK$89 and 整合廿易經算 is HK$390; both are stored as paid HKD transactions. The number calculator remains HK$81 per result when the paywall is enabled. Configure a Stripe webhook at `https://<your-render-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired` if the number calculator uses Checkout.
