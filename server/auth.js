@@ -217,26 +217,28 @@ async function createSession(userId, response, request) {
   setSessionCookie(response, token, SESSION_TTL_MS / 1000, request);
 }
 
-function deliveryUnavailable(error) {
-  return error?.status === 502 || error?.status === 503;
+function secret(name) {
+  return String(process.env[name] ?? "").trim().replace(/^['"]|['"]$/g, "");
 }
 
-async function openAccount(userId, response, request) {
-  const db = requireDatabase();
-  await db.query("update users set email_verified = true, phone_verified = true where id = $1", [userId]);
-  await createSession(userId, response, request);
-  const stored = await db.query("select * from users where id = $1", [userId]);
-  return stored.rows[0];
+function mailFrom() {
+  const from = secret("EMAIL_FROM");
+  const address = from.match(/<([^>]+)>/)?.[1] || from;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return "";
+  return from.includes("<") ? from : `Vekai <${address}>`;
 }
 
-async function sendCodeOrOpenAccount(user, response, request) {
+async function providerFailure(response, fallback) {
+  let detail = "";
   try {
-    await sendCode(user, "signup");
-    return null;
-  } catch (error) {
-    if (!deliveryUnavailable(error)) throw error;
-    return openAccount(user.id, response, request);
+    const body = await response.json();
+    const message = typeof body?.message === "string" ? body.message : "";
+    detail = message.replace(/\s+/g, " ").slice(0, 160);
+  } catch {
+    detail = "";
   }
+  if (/re_[A-Za-z0-9]|sk_|bearer|api[_-]?key|token/i.test(detail)) detail = "";
+  throw httpError(detail ? `${fallback} ${detail}` : fallback, 502);
 }
 
 async function sendCode(user, purpose) {
@@ -270,41 +272,45 @@ async function sendCode(user, purpose) {
 }
 
 async function sendEmailCode(email, code) {
-  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+  const apiKey = secret("RESEND_API_KEY");
+  const from = mailFrom();
+  if (!apiKey || !from) {
     throw httpError("電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。", 503);
   }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
+      from,
       to: [email],
       subject: "Vekai 帳戶驗證碼",
       text: `Vekai 帳戶驗證碼：${code}。此驗證碼將於 10 分鐘後失效。`,
     }),
   });
-  if (!response.ok) throw httpError("無法發送驗證電郵，請稍後再試。", 502);
+  if (!response.ok) await providerFailure(response, "無法發送驗證電郵。");
 }
 
 async function sendSmsCode(phone, code) {
-  const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER } = process.env;
-  if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_FROM_NUMBER) {
+  const accountSid = secret("TWILIO_ACCOUNT_SID");
+  const authToken = secret("TWILIO_AUTH_TOKEN");
+  const fromNumber = secret("TWILIO_FROM_NUMBER");
+  if (!accountSid || !authToken || !fromNumber) {
     throw httpError("手機驗證尚未設定，請在部署環境設定 Twilio 憑證。", 503);
   }
   const body = new URLSearchParams({
     To: phone,
-    From: TWILIO_FROM_NUMBER,
+    From: fromNumber,
     Body: `Vekai 帳戶驗證碼：${code}。此驗證碼將於 10 分鐘後失效。`,
   });
-  const auth = Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString("base64");
+  const auth = Buffer.from(`${accountSid}:${authToken}`).toString("base64");
   const response = await fetch(
-    `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(TWILIO_ACCOUNT_SID)}/Messages.json`,
+    `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`,
     { method: "POST", headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" }, body },
   );
-  if (!response.ok) throw httpError("無法發送手機驗證碼，請稍後再試。", 502);
+  if (!response.ok) await providerFailure(response, "無法發送手機驗證碼。");
 }
 
 export async function requireUser(request, _response, next) {
@@ -352,8 +358,8 @@ export async function signup(request, response) {
   }
   const passwordHash = await hashPassword(request.body?.password);
   const providersReady = identifier.type === "email"
-    ? Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
-    : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+    ? Boolean(secret("RESEND_API_KEY") && mailFrom())
+    : Boolean(secret("TWILIO_ACCOUNT_SID") && secret("TWILIO_AUTH_TOKEN") && secret("TWILIO_FROM_NUMBER"));
   const localBootstrap = process.env.NODE_ENV === "development" && process.env.PAYWALL_ENABLED === "false";
   const autoVerify = (process.env.VEKAI_TEST_AUTO_VERIFY === "1" || localBootstrap)
     && process.env.NODE_ENV !== "production"
@@ -393,10 +399,11 @@ export async function signup(request, response) {
     response.status(201).json({ verificationRequired: false, user: safeUser(stored.rows[0]) });
     return;
   }
-  const opened = await sendCodeOrOpenAccount(user, response, request);
-  if (opened) {
-    response.status(201).json({ verificationRequired: false, user: safeUser(opened) });
-    return;
+  try {
+    await sendCode(user, "signup");
+  } catch (error) {
+    await db.query("delete from users where id = $1", [id]);
+    throw error;
   }
   response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
 }
@@ -417,10 +424,8 @@ async function finishExistingSignup(request, response, identifier) {
     response.status(201).json({ verificationRequired: false, user: safeUser(existing) });
     return;
   }
-  const opened = await sendCodeOrOpenAccount(existing, response, request);
-  response.status(201).json(opened
-    ? { verificationRequired: false, user: safeUser(opened) }
-    : { verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
+  await sendCode(existing, "signup");
+  response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
 }
 
 export async function resendVerification(request, response) {
@@ -483,11 +488,7 @@ export async function login(request, response) {
   }
   const verified = identifier.type === "email" ? user.email_verified : user.phone_verified;
   if (!verified) {
-    const opened = await sendCodeOrOpenAccount(user, response, request);
-    if (opened) {
-      response.json({ user: safeUser(opened) });
-      return;
-    }
+    await sendCode(user, "signup");
     return response.status(403).json({ verificationRequired: true, message: "請先完成帳戶驗證，再登入。" });
   }
   await createSession(user.id, response, request);

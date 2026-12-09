@@ -154,27 +154,37 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
       return new Response("no", { status: 500 });
     };
     const configured = responseStub();
-    await signup(signupBody("provider-ready@example.com"), configured);
-    const configuredUser = await userRow("email", "provider-ready@example.com");
-    assert.equal(configured.statusCode, 201);
-    assert.equal(configured.body.verificationRequired, false);
-    assert.equal(configured.body.user.email, "provider-ready@example.com");
-    assert.equal(configuredUser.email_verified, 1);
-    assert.match(configured.headers["Set-Cookie"], /vekai_session=/);
+    await assert.rejects(
+      () => signup(signupBody("provider-ready@example.com"), configured),
+      (error) => error.status === 502 && error.message === "無法發送驗證電郵。",
+    );
+    assert.equal(await userRow("email", "provider-ready@example.com"), undefined);
+    assert.equal(configured.headers["Set-Cookie"], undefined);
     assert.ok(calls.some((url) => url.includes("api.resend.com")));
 
-    globalThis.fetch = async () => new Response("ok", { status: 200 });
+    globalThis.fetch = async (url, options) => {
+      calls.push(JSON.parse(options.body).from);
+      return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+    };
     const pending = responseStub();
     await signup(signupBody("pending@example.com"), pending);
     assert.equal(pending.body.verificationRequired, true);
+    assert.equal(calls.at(-1), "Vekai <verify@example.com>");
     const pendingUser = await userRow("email", "pending@example.com");
+    assert.equal(pendingUser.email_verified, 0);
     await requireDatabase().query("delete from verification_challenges where user_id = $1", [pendingUser.id]);
-    globalThis.fetch = async () => new Response("no", { status: 500 });
+    globalThis.fetch = async () => new Response(JSON.stringify({ message: "The domain is not verified." }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    });
     const resumed = responseStub();
-    await login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed);
-    assert.equal(resumed.body.user.email, "pending@example.com");
-    assert.equal((await userRow("email", "pending@example.com")).email_verified, 1);
-    assert.match(resumed.headers["Set-Cookie"], /vekai_session=/);
+    await assert.rejects(
+      () => login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed),
+      (error) => error.status === 502 && error.message === "無法發送驗證電郵。 The domain is not verified.",
+    );
+    assert.equal((await userRow("email", "pending@example.com")).email_verified, 0);
+    assert.equal(await sessionCount(pendingUser.id), 0);
+    assert.equal(resumed.headers["Set-Cookie"], undefined);
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
