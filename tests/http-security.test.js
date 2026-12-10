@@ -10,7 +10,9 @@ import {
   AUTH_RATE_LIMIT,
   CHECKOUT_SOCKET_RATE_LIMIT,
   CHECKOUT_USER_RATE_LIMIT,
+  RESEND_RATE_LIMIT,
 } from "../server/rate-limit.js";
+import { seedSession } from "./session-fixture.js";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -139,24 +141,38 @@ test("health, content security policy, and checkout limits hold on the server", 
   }
 });
 
-test("checkout is limited per signed-in user when the test flag is on", async () => {
+test("resend verification is capped below the shared auth limit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vekai-resend-"));
+  const port = await freePort();
+  const { child, ready } = startServer(port, serverEnv(port, directory));
+  try {
+    await ready;
+    for (let attempt = 0; attempt < RESEND_RATE_LIMIT.limit; attempt += 1) {
+      const resend = await postJson(port, "/api/auth/resend-verification", {
+        identifier: `missing-${attempt}@example.com`,
+      });
+      assert.equal(resend.status, 200, `resend ${attempt}`);
+    }
+    const limitedResend = await postJson(port, "/api/auth/resend-verification", {
+      identifier: "missing-final@example.com",
+    });
+    assert.equal(limitedResend.status, 429);
+  } finally {
+    child.kill("SIGTERM");
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("checkout is limited per signed-in user", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vekai-checkout-"));
   const port = await freePort();
-  const { child, ready } = startServer(port, serverEnv(port, directory, { NODE_ENV: "test", VEKAI_TEST_AUTO_VERIFY: "1" }));
+  const { child, ready } = startServer(port, serverEnv(port, directory));
   try {
     await ready;
     async function openSession(identifier) {
-      const response = await postJson(port, "/api/auth/signup", {
-        identifier,
-        password: "correct-horse-battery",
-        consent: "yes",
-      });
-      assert.equal(response.status, 201);
-      const body = await response.json();
-      assert.equal(body.verificationRequired, false);
-      const cookie = response.headers.get("set-cookie") || "";
+      const cookie = await seedSession(join(directory, "vekai.sqlite"), { email: identifier });
       assert.match(cookie, /vekai_session=/);
-      return cookie.split(";")[0];
+      return cookie;
     }
 
     const userA = await openSession("checkout-a@example.com");
@@ -189,19 +205,11 @@ test("a turned-off paywall saves the reading without calling Stripe", async () =
   const directory = await mkdtemp(join(tmpdir(), "vekai-paywall-off-"));
   const port = await freePort();
   const { child, ready } = startServer(port, serverEnv(port, directory, {
-    NODE_ENV: "test",
     PAYWALL_ENABLED: "false",
-    VEKAI_TEST_AUTO_VERIFY: "1",
   }));
   try {
     await ready;
-    const signup = await postJson(port, "/api/auth/signup", {
-      identifier: "preview@example.com",
-      password: "correct-horse-battery",
-      consent: "yes",
-    });
-    assert.equal(signup.status, 201);
-    const cookie = (signup.headers.get("set-cookie") || "").split(";")[0];
+    const cookie = await seedSession(join(directory, "vekai.sqlite"), { email: "preview@example.com" });
     const checkout = await postJson(port, "/api/billing/checkout", {
       service: "single",
       locale: "zh-TW",

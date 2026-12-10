@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { pool, requireDatabase } from "./db.js";
+import { RESEND_RATE_LIMIT, takeRateLimit } from "./rate-limit.js";
 import { isAdminEmail } from "./admin.js";
 
 const scrypt = promisify(crypto.scrypt);
@@ -440,12 +441,7 @@ export async function signup(request, response) {
   const providersReady = identifier.type === "email"
     ? Boolean(secret("RESEND_API_KEY") && mailFrom())
     : Boolean(secret("TWILIO_ACCOUNT_SID") && secret("TWILIO_AUTH_TOKEN") && secret("TWILIO_FROM_NUMBER"));
-  // Only the test runner may skip delivery. A public process with NODE_ENV unset,
-  // development, or PAYWALL_ENABLED=false still requires a real code.
-  const autoVerify = process.env.NODE_ENV === "test"
-    && process.env.VEKAI_TEST_AUTO_VERIFY === "1"
-    && !providersReady;
-  if (!providersReady && !autoVerify) {
+  if (!providersReady) {
     throw httpError(
       identifier.type === "email"
         ? "電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。"
@@ -468,17 +464,6 @@ export async function signup(request, response) {
     throw error;
   }
   const user = { id, email: identifier.type === "email" ? identifier.value : null, phone: identifier.type === "phone" ? identifier.value : null };
-  // Default is unverified. NODE_ENV=test and VEKAI_TEST_AUTO_VERIFY=1 opt in.
-  if (autoVerify) {
-    await db.query(
-      "update users set email_verified = true, phone_verified = true where id = $1",
-      [id],
-    );
-    await createSession(id, response, request);
-    const stored = await db.query("select * from users where id = $1", [id]);
-    response.status(201).json({ verificationRequired: false, user: safeUser(stored.rows[0]) });
-    return;
-  }
   try {
     await sendCode(user, "signup");
   } catch (error) {
@@ -508,15 +493,32 @@ async function finishExistingSignup(request, response, identifier) {
   response.status(201).json({ verificationRequired: true, message: "驗證碼已發送至你的帳戶聯絡方式。" });
 }
 
+const RESEND_MESSAGE = "若帳戶存在且尚未驗證，驗證碼已發送。";
+
 export async function resendVerification(request, response) {
   const db = requireDatabase();
   const identifier = normalizeIdentifier(request.body?.identifier);
+  const allowed = await takeRateLimit({
+    name: "resend-identifier",
+    key: identifier.value,
+    ...RESEND_RATE_LIMIT,
+  });
+  if (!allowed) {
+    response.json({ message: RESEND_MESSAGE });
+    return;
+  }
   const column = identifier.type === "email" ? "email" : "phone";
   const userResult = await db.query(`select * from users where ${column} = $1`, [identifier.value]);
   const user = userResult.rows[0];
   const verified = user && (identifier.type === "email" ? user.email_verified : user.phone_verified);
-  if (user && !verified) await sendCode(user, "signup");
-  response.json({ message: "若帳戶存在且尚未驗證，驗證碼已發送。" });
+  if (user && !verified) {
+    try {
+      await sendCode(user, "signup");
+    } catch (error) {
+      if (error.status !== 429) throw error;
+    }
+  }
+  response.json({ message: RESEND_MESSAGE });
 }
 
 export async function verifyAccount(request, response) {

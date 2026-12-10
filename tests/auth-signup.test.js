@@ -29,7 +29,7 @@ delete process.env.TWILIO_ACCOUNT_SID;
 delete process.env.TWILIO_AUTH_TOKEN;
 delete process.env.TWILIO_FROM_NUMBER;
 
-const { signup, login } = await import("../server/auth.js");
+const { signup, login, resendVerification } = await import("../server/auth.js");
 const { requireDatabase } = await import("../server/db.js");
 
 function responseStub() {
@@ -102,12 +102,33 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     delete process.env.PAYWALL_ENABLED;
     process.env.NODE_ENV = "test";
     process.env.VEKAI_TEST_AUTO_VERIFY = "1";
+    process.env.PAYWALL_ENABLED = "false";
+    const flagged = responseStub();
+    await assert.rejects(
+      () => signup(signupBody("flagged@example.com"), flagged),
+      (error) => error.status === 503,
+    );
+    assert.equal(await userRow("email", "flagged@example.com"), undefined);
+    assert.equal(flagged.headers["Set-Cookie"], undefined);
+    delete process.env.PAYWALL_ENABLED;
+    delete process.env.VEKAI_TEST_AUTO_VERIFY;
+    process.env.RESEND_API_KEY = "test-key";
+    process.env.EMAIL_FROM = "verify@example.com";
+    process.env.TWILIO_ACCOUNT_SID = "AC123";
+    process.env.TWILIO_AUTH_TOKEN = "token";
+    process.env.TWILIO_FROM_NUMBER = "+85260000000";
+    globalThis.fetch = async () => new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
     const localSignup = responseStub();
     await signup(signupBody("local@example.com"), localSignup);
     const localUser = await userRow("email", "local@example.com");
     assert.equal(localSignup.statusCode, 201);
-    assert.equal(localSignup.body.verificationRequired, false);
-    assert.equal(localUser.email_verified, 1);
+    assert.equal(localSignup.body.verificationRequired, true);
+    assert.equal(localSignup.headers["Set-Cookie"], undefined);
+    assert.equal(localUser.email_verified, 0);
+    await requireDatabase().query(
+      "update users set email_verified = $1, phone_verified = $1 where email = $2",
+      [true, "local@example.com"],
+    );
     const wrong = responseStub();
     await assert.rejects(
       () => login({ body: { identifier: "local@example.com", password: "wrong-password-value" } }, wrong),
@@ -125,14 +146,22 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.match(duplicate.headers["Set-Cookie"], /vekai_session=/);
     const phoneSignup = responseStub();
     await signup(signupBody("98070001"), phoneSignup);
+    await requireDatabase().query(
+      "update users set phone_verified = $1 where phone = $2",
+      [true, "+85298070001"],
+    );
     assert.equal((await userRow("phone", "+85298070001")).phone, "+85298070001");
     const phoneLogin = responseStub();
     await login({ body: { identifier: "+852 9807-0001", password: "correct-horse-battery" } }, phoneLogin);
     assert.equal(phoneLogin.body.user.phone, "+85298070001");
-    delete process.env.VEKAI_TEST_AUTO_VERIFY;
     process.env.NODE_ENV = "development";
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_AUTH_TOKEN;
+    delete process.env.TWILIO_FROM_NUMBER;
 
-    process.env.VEKAI_TEST_AUTO_VERIFY = "true";
+    process.env.VEKAI_TEST_AUTO_VERIFY = "1";
     const phoneResponse = responseStub();
     await assert.rejects(
       () => signup(signupBody("+85291234567"), phoneResponse),
@@ -151,24 +180,15 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.equal(await userRow("email", "production-flag@example.com"), undefined);
     assert.equal(productionResponse.headers["Set-Cookie"], undefined);
 
-    process.env.NODE_ENV = "development";
-    process.env.VEKAI_TEST_AUTO_VERIFY = "1";
-    const developmentFlag = responseStub();
-    await assert.rejects(
-      () => signup(signupBody("development-flag@example.com"), developmentFlag),
-      (error) => error.status === 503,
-    );
-    assert.equal(await userRow("email", "development-flag@example.com"), undefined);
     process.env.NODE_ENV = "test";
     const optedIn = responseStub();
-    await signup(signupBody("opted-in@example.com"), optedIn);
-    const optedUser = await userRow("email", "opted-in@example.com");
-    assert.equal(optedIn.statusCode, 201);
-    assert.equal(optedIn.body.verificationRequired, false);
-    assert.match(optedIn.headers["Set-Cookie"], /vekai_session=/);
-    assert.equal(optedUser.email_verified, 1);
-    assert.equal(optedUser.phone_verified, 1);
-    assert.equal(await sessionCount(optedUser.id), 1);
+    await assert.rejects(
+      () => signup(signupBody("opted-in@example.com"), optedIn),
+      (error) => error.status === 503,
+    );
+    assert.equal(await userRow("email", "opted-in@example.com"), undefined);
+    assert.equal(optedIn.headers["Set-Cookie"], undefined);
+    delete process.env.VEKAI_TEST_AUTO_VERIFY;
 
     process.env.RESEND_API_KEY = "test-key";
     process.env.EMAIL_FROM = "verify@example.com";
@@ -252,6 +272,40 @@ test("a bare vekcompany sender is completed and a refused domain is rechecked", 
     assert.ok(calls.some((call) => call.url.endsWith("/verify") && call.method === "POST"));
     const user = await userRow("email", "recheck@example.com");
     assert.equal(user.email_verified, 0);
+    await requireDatabase().query("delete from verification_challenges where user_id = $1", [user.id]);
+    await requireDatabase().query("delete from users where id = $1", [user.id]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+  }
+});
+
+test("resend stops after three codes for the same address", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.NODE_ENV = "development";
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.EMAIL_FROM = "verify@example.com";
+  let sent = 0;
+  globalThis.fetch = async () => {
+    sent += 1;
+    return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+  };
+  try {
+    const created = responseStub();
+    await signup(signupBody("resend-cap@example.com"), created);
+    assert.equal(created.body.verificationRequired, true);
+    const user = await userRow("email", "resend-cap@example.com");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await requireDatabase().query("delete from verification_challenges where user_id = $1", [user.id]);
+      const response = responseStub();
+      await resendVerification({ body: { identifier: "resend-cap@example.com" } }, response);
+      assert.equal(response.body.message, "若帳戶存在且尚未驗證，驗證碼已發送。");
+    }
+    const blocked = responseStub();
+    await resendVerification({ body: { identifier: "resend-cap@example.com" } }, blocked);
+    assert.equal(blocked.body.message, "若帳戶存在且尚未驗證，驗證碼已發送。");
+    assert.equal(sent, 4);
     await requireDatabase().query("delete from verification_challenges where user_id = $1", [user.id]);
     await requireDatabase().query("delete from users where id = $1", [user.id]);
   } finally {
