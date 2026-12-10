@@ -222,7 +222,8 @@ function secret(name) {
 }
 
 function mailFrom() {
-  const from = secret("EMAIL_FROM");
+  let from = secret("EMAIL_FROM");
+  from = from.replace(/@vekcompany>/i, "@vekcompany.com>").replace(/@vekcompany$/i, "@vekcompany.com");
   const address = from.match(/<([^>]+)>/)?.[1] || from;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return "";
   return from.includes("<") ? from : `Vekai <${address}>`;
@@ -234,6 +235,10 @@ function publicProviderMessage(fallback, detail) {
   }
   const text = detail.toLowerCase();
   if (/not verified|verify your domain|domain mismatch|not authorized to send/.test(text)) {
+    const status = detail.match(/Domain status: ([a-z_]+)/)?.[1];
+    if (status) {
+      return `寄件網域尚未通過 Resend 驗證（狀態：${status}）。系統已要求 Resend 重新檢查 vekcompany.com，請等一兩分鐘再註冊。`;
+    }
     return "寄件網域尚未通過 Resend 驗證。請到 Resend 的 Domains 按 Verify，直到 vekcompany.com 顯示 Verified，然後再註冊。";
   }
   if (/testing emails|only send/.test(text)) {
@@ -288,18 +293,51 @@ async function sendCode(user, purpose) {
   }
 }
 
-async function sendEmailCode(email, code) {
-  const apiKey = secret("RESEND_API_KEY");
-  const from = mailFrom();
-  if (!apiKey || !from) {
-    throw httpError("電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。", 503);
-  }
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
+async function resend(apiKey, path, init = {}) {
+  return fetch(`https://api.resend.com${path}`, {
+    ...init,
     headers: {
       Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.headers || {}),
     },
+  });
+}
+
+async function readProviderDetail(response) {
+  try {
+    const body = await response.json();
+    const message = typeof body?.message === "string" ? body.message : "";
+    const detail = message.replace(/\s+/g, " ").slice(0, 160);
+    if (/re_[A-Za-z0-9]|sk_|bearer|api[_-]?key|token/i.test(detail)) return "";
+    return detail;
+  } catch {
+    return "";
+  }
+}
+
+function senderDomain(from) {
+  return (from.match(/<([^>]+)>/)?.[1] || from).split("@")[1]?.toLowerCase() || "";
+}
+
+async function askResendToVerify(apiKey, from) {
+  const domain = senderDomain(from);
+  if (!domain) return "";
+  const listed = await resend(apiKey, "/domains");
+  if (!listed.ok) return "";
+  const body = await listed.json().catch(() => null);
+  const match = (Array.isArray(body?.data) ? body.data : []).find(
+    (item) => String(item?.name || "").toLowerCase() === domain,
+  );
+  const status = String(match?.status || "").toLowerCase();
+  if (!match?.id || !/^[\da-f-]{36}$/i.test(match.id) || status === "verified") return status;
+  await resend(apiKey, `/domains/${encodeURIComponent(match.id)}/verify`, { method: "POST", body: "{}" });
+  return status;
+}
+
+async function postVerificationEmail(apiKey, from, email, code) {
+  return resend(apiKey, "/emails", {
+    method: "POST",
     body: JSON.stringify({
       from,
       to: [email],
@@ -307,7 +345,32 @@ async function sendEmailCode(email, code) {
       text: `Vekai 帳戶驗證碼：${code}。此驗證碼將於 10 分鐘後失效。`,
     }),
   });
-  if (!response.ok) await providerFailure(response, "無法發送驗證電郵。");
+}
+
+async function sendEmailCode(email, code) {
+  const apiKey = secret("RESEND_API_KEY");
+  const from = mailFrom();
+  if (!apiKey || !from) {
+    throw httpError("電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。", 503);
+  }
+  let response = await postVerificationEmail(apiKey, from, email, code);
+  if (response.ok) return;
+  let detail = await readProviderDetail(response);
+  if (/not verified|verify your domain|domain mismatch|not authorized to send/i.test(detail)) {
+    try {
+      const status = await askResendToVerify(apiKey, from);
+      response = await postVerificationEmail(apiKey, from, email, code);
+      if (response.ok) return;
+      const retryDetail = await readProviderDetail(response);
+      if (retryDetail) detail = retryDetail;
+      if (status && status !== "verified") {
+        detail = `${detail} Domain status: ${status}.`.replace(/\s+/g, " ").slice(0, 160);
+      }
+    } catch {
+      // Keep the provider detail from the first send.
+    }
+  }
+  throw httpError(publicProviderMessage("無法發送驗證電郵。", detail), 502);
 }
 
 async function sendSmsCode(phone, code) {

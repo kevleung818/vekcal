@@ -194,6 +194,49 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
   }
 });
 
+test("a bare vekcompany sender is completed and a refused domain is rechecked", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.NODE_ENV = "development";
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.EMAIL_FROM = "vek@vekcompany";
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method || "GET", body: options.body || "" });
+    if (String(url).endsWith("/domains")) {
+      return new Response(JSON.stringify({
+        data: [{ id: "d91cd9bd-1176-453e-8fc1-35364d380206", name: "vekcompany.com", status: "not_started" }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (String(url).endsWith("/verify")) {
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    }
+    const from = JSON.parse(options.body).from;
+    if (calls.filter((call) => String(call.url).endsWith("/emails")).length === 1) {
+      return new Response(JSON.stringify({ message: "The vekcompany.com domain is not verified." }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    assert.equal(from, "Vekai <vek@vekcompany.com>");
+    return new Response(JSON.stringify({ id: "email_2" }), { status: 200 });
+  };
+  try {
+    const response = responseStub();
+    await signup(signupBody("recheck@example.com"), response);
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.body.verificationRequired, true);
+    assert.ok(calls.some((call) => call.url.endsWith("/verify") && call.method === "POST"));
+    const user = await userRow("email", "recheck@example.com");
+    assert.equal(user.email_verified, 0);
+    await requireDatabase().query("delete from verification_challenges where user_id = $1", [user.id]);
+    await requireDatabase().query("delete from users where id = $1", [user.id]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+  }
+});
+
 test.after(async () => {
   await requireDatabase().end();
   await rm(directory, { recursive: true, force: true });
