@@ -440,9 +440,10 @@ export async function signup(request, response) {
   const providersReady = identifier.type === "email"
     ? Boolean(secret("RESEND_API_KEY") && mailFrom())
     : Boolean(secret("TWILIO_ACCOUNT_SID") && secret("TWILIO_AUTH_TOKEN") && secret("TWILIO_FROM_NUMBER"));
-  const localBootstrap = process.env.NODE_ENV === "development" && process.env.PAYWALL_ENABLED === "false";
-  const autoVerify = (process.env.VEKAI_TEST_AUTO_VERIFY === "1" || localBootstrap)
-    && process.env.NODE_ENV !== "production"
+  // Only the test runner may skip delivery. A public process with NODE_ENV unset,
+  // development, or PAYWALL_ENABLED=false still requires a real code.
+  const autoVerify = process.env.NODE_ENV === "test"
+    && process.env.VEKAI_TEST_AUTO_VERIFY === "1"
     && !providersReady;
   if (!providersReady && !autoVerify) {
     throw httpError(
@@ -467,8 +468,7 @@ export async function signup(request, response) {
     throw error;
   }
   const user = { id, email: identifier.type === "email" ? identifier.value : null, phone: identifier.type === "phone" ? identifier.value : null };
-  // Default is unverified, including when NODE_ENV is unset. Tests opt in with
-  // VEKAI_TEST_AUTO_VERIFY=1. Production ignores that flag.
+  // Default is unverified. NODE_ENV=test and VEKAI_TEST_AUTO_VERIFY=1 opt in.
   if (autoVerify) {
     await db.query(
       "update users set email_verified = true, phone_verified = true where id = $1",

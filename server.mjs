@@ -97,9 +97,9 @@ app.get("/api/config", (request, response) => {
 app.post("/api/payments/stripe/webhook", express.raw({ type: "application/json", limit: "256kb" }), route(handleStripeWebhook));
 app.use(express.json({ limit: "32kb", strict: true }));
 
-const authLimit = createRateLimit(AUTH_RATE_LIMIT);
-const checkoutSocketLimit = createRateLimit({ ...CHECKOUT_SOCKET_RATE_LIMIT, keyFor: socketRateLimitKey });
-const checkoutUserLimit = createRateLimit({ ...CHECKOUT_USER_RATE_LIMIT, keyFor: userRateLimitKey });
+const authLimit = createRateLimit({ ...AUTH_RATE_LIMIT, name: "auth" });
+const checkoutSocketLimit = createRateLimit({ ...CHECKOUT_SOCKET_RATE_LIMIT, keyFor: socketRateLimitKey, name: "checkout-socket" });
+const checkoutUserLimit = createRateLimit({ ...CHECKOUT_USER_RATE_LIMIT, keyFor: userRateLimitKey, name: "checkout-user" });
 
 app.post("/api/auth/signup", authLimit, route(signup));
 app.post("/api/auth/verify", authLimit, route(verifyAccount));

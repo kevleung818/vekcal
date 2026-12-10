@@ -142,7 +142,7 @@ test("health, content security policy, and checkout limits hold on the server", 
 test("checkout is limited per signed-in user when the test flag is on", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vekai-checkout-"));
   const port = await freePort();
-  const { child, ready } = startServer(port, serverEnv(port, directory, { VEKAI_TEST_AUTO_VERIFY: "1" }));
+  const { child, ready } = startServer(port, serverEnv(port, directory, { NODE_ENV: "test", VEKAI_TEST_AUTO_VERIFY: "1" }));
   try {
     await ready;
     async function openSession(identifier) {
@@ -189,6 +189,7 @@ test("a turned-off paywall saves the reading without calling Stripe", async () =
   const directory = await mkdtemp(join(tmpdir(), "vekai-paywall-off-"));
   const port = await freePort();
   const { child, ready } = startServer(port, serverEnv(port, directory, {
+    NODE_ENV: "test",
     PAYWALL_ENABLED: "false",
     VEKAI_TEST_AUTO_VERIFY: "1",
   }));

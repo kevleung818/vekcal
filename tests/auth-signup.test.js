@@ -86,6 +86,22 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.equal(emailResponse.headers["Set-Cookie"], undefined);
 
     process.env.PAYWALL_ENABLED = "false";
+    const paywallOff = responseStub();
+    await assert.rejects(
+      () => signup(signupBody("paywall-off@example.com"), paywallOff),
+      (error) => error.status === 503,
+    );
+    assert.equal(await userRow("email", "paywall-off@example.com"), undefined);
+    delete process.env.NODE_ENV;
+    const unsetEnv = responseStub();
+    await assert.rejects(
+      () => signup(signupBody("unset-env@example.com"), unsetEnv),
+      (error) => error.status === 503,
+    );
+    assert.equal(await userRow("email", "unset-env@example.com"), undefined);
+    delete process.env.PAYWALL_ENABLED;
+    process.env.NODE_ENV = "test";
+    process.env.VEKAI_TEST_AUTO_VERIFY = "1";
     const localSignup = responseStub();
     await signup(signupBody("local@example.com"), localSignup);
     const localUser = await userRow("email", "local@example.com");
@@ -95,7 +111,7 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const wrong = responseStub();
     await assert.rejects(
       () => login({ body: { identifier: "local@example.com", password: "wrong-password-value" } }, wrong),
-      (error) => error.status === 401 && error.message === "密碼不正確。",
+      (error) => error.status === 401 && error.message === "電子郵件、手機號碼或密碼不正確。",
     );
     const signedIn = responseStub();
     await login({ body: { identifier: "local@example.com", password: "correct-horse-battery" } }, signedIn);
@@ -113,7 +129,8 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const phoneLogin = responseStub();
     await login({ body: { identifier: "+852 9807-0001", password: "correct-horse-battery" } }, phoneLogin);
     assert.equal(phoneLogin.body.user.phone, "+85298070001");
-    delete process.env.PAYWALL_ENABLED;
+    delete process.env.VEKAI_TEST_AUTO_VERIFY;
+    process.env.NODE_ENV = "development";
 
     process.env.VEKAI_TEST_AUTO_VERIFY = "true";
     const phoneResponse = responseStub();
@@ -136,6 +153,13 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
 
     process.env.NODE_ENV = "development";
     process.env.VEKAI_TEST_AUTO_VERIFY = "1";
+    const developmentFlag = responseStub();
+    await assert.rejects(
+      () => signup(signupBody("development-flag@example.com"), developmentFlag),
+      (error) => error.status === 503,
+    );
+    assert.equal(await userRow("email", "development-flag@example.com"), undefined);
+    process.env.NODE_ENV = "test";
     const optedIn = responseStub();
     await signup(signupBody("opted-in@example.com"), optedIn);
     const optedUser = await userRow("email", "opted-in@example.com");

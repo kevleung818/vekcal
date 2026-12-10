@@ -68,6 +68,12 @@ create table if not exists payments (
 create index if not exists payments_user_created_idx on payments (user_id, created_at desc);
 
 alter table payments add column if not exists product text;
+
+create table if not exists rate_limit_buckets (
+  bucket_key text primary key,
+  window_start text not null,
+  hits integer not null
+);
 alter table readings drop constraint if exists readings_service_check;
 alter table readings add constraint readings_service_check
   check (service in ('numerology', 'iching', 'pentagon', 'sequence', 'single', 'bundle'));

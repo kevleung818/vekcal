@@ -1,5 +1,8 @@
 // request.ip follows X-Forwarded-For when trust proxy is enabled, so a client
 // can rotate buckets. Use the session user, otherwise the TCP peer.
+// Hits live in the shared database so every instance counts the same window.
+import { requireDatabase } from "./db.js";
+
 const UNTRUSTED_BUCKET = "untrusted";
 
 function userId(request) {
@@ -25,19 +28,28 @@ export const AUTH_RATE_LIMIT = Object.freeze({ limit: 10, windowMs: 60_000 });
 export const CHECKOUT_USER_RATE_LIMIT = Object.freeze({ limit: 5, windowMs: 10 * 60_000 });
 export const CHECKOUT_SOCKET_RATE_LIMIT = Object.freeze({ limit: 15, windowMs: 10 * 60_000 });
 
-export function createRateLimit({ limit, windowMs, keyFor = rateLimitKey, now = () => Date.now() }) {
-  const buckets = new Map();
+export function createRateLimit({ limit, windowMs, keyFor = rateLimitKey, now = () => Date.now(), name = "default" }) {
   return function rateLimit(request, response, next) {
     const current = now();
-    const key = keyFor(request);
-    const hits = (buckets.get(key) || []).filter((time) => current - time < windowMs);
-    if (hits.length >= limit) {
-      buckets.set(key, hits);
-      response.status(429).json({ error: "請稍後再試。" });
-      return;
-    }
-    hits.push(current);
-    buckets.set(key, hits);
-    next();
+    const bucketKey = `${name}:${keyFor(request)}`;
+    const windowStart = new Date(current).toISOString();
+    const cutoff = new Date(current - windowMs).toISOString();
+    requireDatabase().query(
+      `insert into rate_limit_buckets (bucket_key, window_start, hits)
+       values ($1, $2, 1)
+       on conflict (bucket_key) do update set
+         hits = case when rate_limit_buckets.window_start <= $3 then 1 else rate_limit_buckets.hits + 1 end,
+         window_start = case when rate_limit_buckets.window_start <= $3 then excluded.window_start else rate_limit_buckets.window_start end
+       returning hits`,
+      [bucketKey, windowStart, cutoff],
+    ).then((result) => {
+      if (response.headersSent) return;
+      const hits = Number(result.rows[0]?.hits ?? 0);
+      if (hits > limit) {
+        response.status(429).json({ error: "請稍後再試。" });
+        return;
+      }
+      next();
+    }).catch(next);
   };
 }

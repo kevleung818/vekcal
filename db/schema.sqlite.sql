@@ -64,3 +64,9 @@ create table if not exists payments (
 );
 
 create index if not exists payments_user_created_idx on payments (user_id, created_at desc);
+
+create table if not exists rate_limit_buckets (
+  bucket_key text primary key,
+  window_start text not null,
+  hits integer not null
+);
