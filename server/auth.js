@@ -237,6 +237,12 @@ function publicProviderMessage(fallback, detail) {
   const text = detail.toLowerCase();
   if (/not verified|verify your domain|domain mismatch|not authorized to send/.test(text)) {
     const status = detail.match(/Domain status: ([a-z_]+)/)?.[1];
+    if (status === "verified" || status === "partially_verified") {
+      return "Resend 已顯示網域已驗證，但這個 API 金鑰仍拒絕寄出。請在顯示 Verified 的同一個 Resend 帳戶建立金鑰，並在 App Secrets 更新 RESEND_API_KEY。";
+    }
+    if (status === "missing") {
+      return "這個網站的 RESEND_API_KEY 所屬帳戶沒有已驗證的 vekcompany.com。請改用顯示 Verified 的那個 Resend 帳戶的 API 金鑰。";
+    }
     if (status) {
       return `寄件網域尚未通過 Resend 驗證（狀態：${status}）。系統已要求 Resend 重新檢查 vekcompany.com，請等一兩分鐘再註冊。`;
     }
@@ -321,17 +327,43 @@ function senderDomain(from) {
   return (from.match(/<([^>]+)>/)?.[1] || from).split("@")[1]?.toLowerCase() || "";
 }
 
+function domainCanSend(domain) {
+  const status = String(domain?.status || "").toLowerCase();
+  return status === "verified" || status === "partially_verified";
+}
+
+async function listSendingDomains(apiKey) {
+  const listed = await resend(apiKey, "/domains");
+  if (!listed.ok) return { ok: false, domains: [] };
+  const body = await listed.json().catch(() => null);
+  return { ok: true, domains: Array.isArray(body?.data) ? body.data : [] };
+}
+
+function alignFrom(from, domains) {
+  const wanted = senderDomain(from);
+  const match = domains.find((item) => String(item?.name || "").toLowerCase() === wanted);
+  if (match && domainCanSend(match)) {
+    return { from, status: String(match.status || "").toLowerCase() };
+  }
+  const usable = domains.find((item) => String(item?.name || "").toLowerCase() === "vekcompany.com" && domainCanSend(item))
+    || domains.find((item) => domainCanSend(item));
+  if (!usable?.name) return { from, status: String(match?.status || "").toLowerCase() };
+  const local = (from.match(/<([^>]+)>/)?.[1] || from).split("@")[0];
+  const safeLocal = /^[a-z0-9._+-]+$/i.test(local) ? local : "verify";
+  return {
+    from: `Vekai <${safeLocal}@${String(usable.name).toLowerCase()}>`,
+    status: String(usable.status || "").toLowerCase(),
+  };
+}
+
 async function askResendToVerify(apiKey, from) {
   const domain = senderDomain(from);
   if (!domain) return "";
-  const listed = await resend(apiKey, "/domains");
+  const listed = await listSendingDomains(apiKey);
   if (!listed.ok) return "";
-  const body = await listed.json().catch(() => null);
-  const match = (Array.isArray(body?.data) ? body.data : []).find(
-    (item) => String(item?.name || "").toLowerCase() === domain,
-  );
+  const match = listed.domains.find((item) => String(item?.name || "").toLowerCase() === domain);
   const status = String(match?.status || "").toLowerCase();
-  if (!match?.id || !/^[\da-f-]{36}$/i.test(match.id) || status === "verified") return status;
+  if (!match?.id || !/^[\da-f-]{36}$/i.test(match.id) || domainCanSend(match)) return status;
   await resend(apiKey, `/domains/${encodeURIComponent(match.id)}/verify`, { method: "POST", body: "{}" });
   return status;
 }
@@ -350,23 +382,31 @@ async function postVerificationEmail(apiKey, from, email, code) {
 
 async function sendEmailCode(email, code) {
   const apiKey = secret("RESEND_API_KEY");
-  const from = mailFrom();
+  let from = mailFrom();
   if (!apiKey || !from) {
     throw httpError("電郵驗證尚未設定，請在部署環境設定 RESEND_API_KEY 及 EMAIL_FROM。", 503);
+  }
+  const listed = await listSendingDomains(apiKey);
+  let status = "";
+  if (listed.ok) {
+    const aligned = alignFrom(from, listed.domains);
+    from = aligned.from;
+    status = aligned.status || "missing";
   }
   let response = await postVerificationEmail(apiKey, from, email, code);
   if (response.ok) return;
   let detail = await readProviderDetail(response);
   if (/not verified|verify your domain|domain mismatch|not authorized to send/i.test(detail)) {
     try {
-      const status = await askResendToVerify(apiKey, from);
+      if (status !== "verified" && status !== "partially_verified") {
+        const refreshed = await askResendToVerify(apiKey, from);
+        if (refreshed) status = refreshed;
+      }
       response = await postVerificationEmail(apiKey, from, email, code);
       if (response.ok) return;
       const retryDetail = await readProviderDetail(response);
       if (retryDetail) detail = retryDetail;
-      if (status && status !== "verified") {
-        detail = `${detail} Domain status: ${status}.`.replace(/\s+/g, " ").slice(0, 160);
-      }
+      if (status) detail = `${detail} Domain status: ${status}.`.replace(/\s+/g, " ").slice(0, 160);
     } catch {
       // Keep the provider detail from the first send.
     }

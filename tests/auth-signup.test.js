@@ -207,6 +207,12 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     assert.ok(calls.some((url) => url.includes("api.resend.com")));
 
     globalThis.fetch = async (url, options) => {
+      if (String(url).endsWith("/domains")) {
+        return new Response(JSON.stringify({ data: [{ name: "example.com", status: "verified" }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
       calls.push(JSON.parse(options.body).from);
       return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
     };
@@ -281,13 +287,46 @@ test("a bare vekcompany sender is completed and a refused domain is rechecked", 
   }
 });
 
+test("a verified Resend domain replaces an unverified from address", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.NODE_ENV = "development";
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.EMAIL_FROM = "person@gmail.com";
+  const sentFrom = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/domains")) {
+      return new Response(JSON.stringify({
+        data: [{ id: "d91cd9bd-1176-453e-8fc1-35364d380206", name: "vekcompany.com", status: "verified" }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    sentFrom.push(JSON.parse(options.body).from);
+    return new Response(JSON.stringify({ id: "email_3" }), { status: 200 });
+  };
+  try {
+    const response = responseStub();
+    await signup(signupBody("aligned@example.com"), response);
+    assert.equal(response.statusCode, 201);
+    assert.equal(sentFrom.at(-1), "Vekai <person@vekcompany.com>");
+    const user = await userRow("email", "aligned@example.com");
+    await requireDatabase().query("delete from verification_challenges where user_id = $1", [user.id]);
+    await requireDatabase().query("delete from users where id = $1", [user.id]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+  }
+});
+
 test("resend stops after three codes for the same address", async () => {
   const originalFetch = globalThis.fetch;
   process.env.NODE_ENV = "development";
   process.env.RESEND_API_KEY = "test-key";
   process.env.EMAIL_FROM = "verify@example.com";
   let sent = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/domains")) {
+      return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     sent += 1;
     return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
   };
