@@ -893,6 +893,37 @@ body.design-shell .mag-page {
 body.design-shell #portal-page[hidden],
 body.design-shell #number-product[hidden],
 body.design-shell #app[hidden],
+.service-home {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  width: min(430px, 100%);
+  margin: 0 auto;
+  padding: 18px 16px 6px;
+  color: #f29500;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+}
+.service-home span:first-child { font-size: 48px; line-height: .8; }
+body.design-shell[data-portal-view="number"] .service-home,
+body.design-shell[data-portal-view="yijing"] .service-home { display: flex; }
+.page-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 16px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f29500;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.page-back span:first-child { font-size: 34px; line-height: .8; }
 body.design-shell .design-intro[hidden],
 body.design-shell .design-chips[hidden],
 body.design-shell .design-menu-panel[hidden] { display: none !important; }
@@ -961,6 +992,19 @@ body.design-shell .design-intro .design-tabs a {
 body.design-shell .design-intro .design-tabs a[aria-current="page"] {
   background: #f1f5f9;
   color: #f29500;
+}
+body.design-shell[data-portal-view="home"] .design-intro .design-tabs {
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+body.design-shell[data-portal-view="home"] .design-intro .design-tabs a {
+  min-height: 56px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f29500;
+  color: #fff;
+  font-size: 18px;
 }
 
 body.design-shell .number-product { padding: 0 16px; background: #fff; }

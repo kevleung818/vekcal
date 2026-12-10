@@ -48,6 +48,8 @@ const copy = {
 const state = {
   theme: document.documentElement.dataset.theme || localStorage.getItem("vekai-cal-theme") || "night",
   user: null,
+  currentHash: location.hash || "#home",
+  returnHash: "#home",
   authMode: "login",
   authIdentifier: "",
   awaitingVerification: false,
@@ -243,9 +245,14 @@ function chipMarkup() {
   }).join("");
 }
 
+function pageBack() {
+  return `<button class="page-back" type="button" data-action="back-page" aria-label="返回上一頁"><span aria-hidden="true">←</span><span>返回</span></button>`;
+}
+
 function renderShell() {
   const text = t();
-  const activeSection = location.hash === "#yijing" || location.hash === "#readings" ? "yijing" : "number";
+  const hash = location.hash || "#home";
+  const activeSection = hash === "#yijing" || hash === "#readings" ? "yijing" : hash === "#numerology" ? "number" : "";
   document.body.classList.add("design-shell");
   document.body.dataset.lens = state.lens;
   const accountLinks = state.user
@@ -255,6 +262,9 @@ function renderShell() {
     <a class="design-logo" href="#home" aria-label="Vekai"><img src="./logo.png" alt=""></a>
     <button class="design-menu" type="button" data-action="toggle-menu" aria-expanded="false" aria-label="選單"><span></span><span></span><span></span></button>
     <nav class="design-menu-panel" hidden>
+      <a href="#home">主頁</a>
+      <a href="#numerology">${text.navNumber}</a>
+      <a href="#yijing">${text.navCal}</a>
       ${accountLinks}
       <a href="#admin">管理後台登入</a>
     </nav>
@@ -272,6 +282,7 @@ function renderShell() {
         <a href="#yijing" ${activeSection === "yijing" ? 'aria-current="page"' : ""}>${text.navCal}</a>
       </nav>
     </section>
+    <a class="service-home" href="#home"><span aria-hidden="true">←</span><span>返回主頁</span></a>
     <section class="number-product" id="number-product">
       <form class="design-card design-card--single" id="single-form">
         <p class="design-card-label">${text.numberDescription}</p>
@@ -290,7 +301,7 @@ function renderAuth() {
   const mode = state.awaitingVerification ? "verify" : state.authMode;
   const isSignup = mode === "signup";
   const identifier = state.authIdentifier;
-  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card mag-card mag-card--split">
+  document.querySelector("#portal-page").innerHTML = `${pageBack()}<section class="portal-page-card mag-card mag-card--split">
     <div class="mag-split__hero">
       <p class="eyebrow">VEKAI</p>
       <h1>${mode === "verify" ? text.verify : isSignup ? text.setup : text.login}</h1>
@@ -320,7 +331,7 @@ function renderAuth() {
 
 async function renderProfile() {
   const text = t();
-  document.querySelector("#portal-page").innerHTML = `<section class="portal-page-card mag-card mag-card--split">
+  document.querySelector("#portal-page").innerHTML = `${pageBack()}<section class="portal-page-card mag-card mag-card--split">
     <div class="mag-split__hero"><p class="eyebrow">VEKAI</p><h1>${text.navProfile}</h1><p class="mag-contact">${escapeHtml(state.user.email || state.user.phone || "")}</p></div>
     <div class="mag-split__form">
     <a class="portal-profile-results" href="#results">${text.results} ↗</a>
@@ -342,9 +353,9 @@ async function renderProfile() {
 async function renderResults() {
   const text = t();
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1><p>${text.loading}</p></div></article>`;
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1><p>${text.loading}</p></div></article>`;
   const { records } = await api("/api/records");
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1></div></article>
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">典藏</p><h1>${text.results}</h1></div></article>
     ${records.length ? `<div class="mag-index">${records.map((record) => `<button class="portal-record" data-record-id="${escapeHtml(record.id)}">
       <span>${escapeHtml(text.serviceName[record.service] || record.service)}</span>
       <strong>${new Date(record.createdAt).toLocaleString("zh-TW")}</strong></button>`).join("")}</div>` : `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${text.noRows}</p></div></article>`}`;
@@ -353,9 +364,9 @@ async function renderResults() {
 async function renderTransactions() {
   const text = t();
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1><p>${text.loading}</p></div></article>`;
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1><p>${text.loading}</p></div></article>`;
   const { records } = await api("/api/transactions");
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1></div></article>
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">付款紀錄</p><h1>${text.transactions}</h1></div></article>
     ${records.length ? `<div class="mag-index">${records.map((record) => `<article class="receipt-card">
       <p>${escapeHtml(text.serviceName[record.service] || record.service)}</p>
       <strong>HK$${(record.amount / 100).toFixed(0)}</strong>
@@ -382,7 +393,7 @@ function adminContact(row) {
 
 async function renderAdminDashboard() {
   const page = document.querySelector("#portal-page");
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>營運概覽</h1><p>載入中…</p></div></article>`;
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>營運概覽</h1><p>載入中…</p></div></article>`;
   let dashboard;
   try {
     dashboard = await api("/api/admin/dashboard");
@@ -392,7 +403,7 @@ async function renderAdminDashboard() {
       : error.status === 401
         ? "登入已逾期，請重新登入。"
         : error.message;
-    page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>無法載入管理資料</h1><p role="alert">${escapeHtml(message)}</p><a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a></div></article>`;
+    page.innerHTML = `${pageBack()}<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p class="mag-kicker">管理後台</p><h1>無法載入管理資料</h1><p role="alert">${escapeHtml(message)}</p><a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a></div></article>`;
     return;
   }
   const { metrics } = dashboard;
@@ -407,7 +418,7 @@ async function renderAdminDashboard() {
     ${rows.length ? `<div class="portal-table-wrap"><table><thead><tr>${headings.map((heading) => `<th>${heading}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p>暫無紀錄。</p>`}
   </div></article>`;
   const date = (value) => value ? new Date(value).toLocaleString("zh-TW") : "—";
-  page.innerHTML = `<article class="mag-card mag-card--ink mag-card--lead">
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--ink mag-card--lead">
     <div class="mag-card__inner admin-dashboard-heading"><div><p class="mag-kicker">管理後台</p><h1>營運概覽</h1></div><button class="text-button" type="button" data-action="refresh-admin">重新整理</button></div>
   </article>
   <div class="mag-index">${metricCards.map(([label, value]) => `<article class="admin-metric mag-stat"><span>${label}</span><strong>${escapeHtml(value)}</strong></article>`).join("")}</div>
@@ -417,7 +428,7 @@ async function renderAdminDashboard() {
 }
 
 function renderAdminLogin() {
-  document.querySelector("#portal-page").innerHTML = `<article class="mag-card mag-card--ink"><div class="mag-card__inner">
+  document.querySelector("#portal-page").innerHTML = `${pageBack()}<article class="mag-card mag-card--ink"><div class="mag-card__inner">
     <p class="mag-kicker">管理後台</p><h1>管理員登入</h1>
     <p>使用已驗證電郵列於管理員名單的 GitHub 帳戶繼續。</p>
     <a class="button button--primary" href="/api/auth/github">使用 GitHub 管理員登入</a>
@@ -427,16 +438,16 @@ function renderAdminLogin() {
 function paintRecord(record) {
   const page = document.querySelector("#portal-page");
   if (record?.status !== "paid") {
-    page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><h1>付款尚未確認</h1><p>Stripe 正在確認交易，請稍後到「我的結果」重新查看。</p><a href="#transactions">查看交易紀錄</a></div></article>`;
+    page.innerHTML = `${pageBack()}<article class="mag-card mag-card--paper"><div class="mag-card__inner"><h1>付款尚未確認</h1><p>Stripe 正在確認交易，請稍後到「我的結果」重新查看。</p><a href="#transactions">查看交易紀錄</a></div></article>`;
     return;
   }
   const payload = record.result;
   if (record.service === "bundle") {
-    page.innerHTML = readingsMarkup(payload.readings || [], { back: "#yijing", serviceLabel: "整合廿易經算" });
+    page.innerHTML = `${pageBack()}${readingsMarkup(payload.readings || [], { back: "#yijing", serviceLabel: "整合廿易經算" })}`;
   } else if (record.service === "single") {
-    page.innerHTML = readingsMarkup([{ mobile: payload.mobile, result: payload.result }], { back: "#numerology", serviceLabel: "單個易經算" });
+    page.innerHTML = `${pageBack()}${readingsMarkup([{ mobile: payload.mobile, result: payload.result }], { back: "#numerology", serviceLabel: "單個易經算" })}`;
   } else {
-    page.innerHTML = readingsMarkup([{ mobile: "", result: payload.result }], { back: "#numerology", serviceLabel: serviceName(record.service) });
+    page.innerHTML = `${pageBack()}${readingsMarkup([{ mobile: "", result: payload.result }], { back: "#numerology", serviceLabel: serviceName(record.service) })}`;
   }
   if (state.openReading != null) page.querySelector(".mag-card")?.scrollIntoView({ block: "start" });
 }
@@ -447,7 +458,7 @@ async function renderRecord(id) {
     paintRecord(state.cachedRecord);
     return;
   }
-  page.innerHTML = `<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${t().loading}</p></div></article>`;
+  page.innerHTML = `${pageBack()}<article class="mag-card mag-card--paper"><div class="mag-card__inner"><p>${t().loading}</p></div></article>`;
   let record;
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await api(`/api/records/${encodeURIComponent(id)}`);
@@ -463,13 +474,13 @@ async function routePage() {
   const hash = location.hash.replace(/^#\/?/, "");
   const numberProduct = document.querySelector("#number-product");
   const page = document.querySelector("#portal-page");
+  const onHome = hash === "home" || hash === "";
   const showReadings = hash === "yijing" || hash === "readings";
-  const showNumber = hash === "home" || hash === "" || hash === "numerology";
+  const showNumber = hash === "numerology";
   const onResult = hash.startsWith("result/");
-  const activeSection = showReadings ? "yijing" : "number";
-  document.body.dataset.portalView = onResult ? "result" : activeSection;
+  document.body.dataset.portalView = onResult ? "result" : onHome ? "home" : showReadings ? "yijing" : showNumber ? "number" : "page";
   document.body.dataset.lens = state.lens;
-  const showIntro = showNumber || showReadings;
+  const showIntro = onHome;
   document.querySelector(".design-intro")?.toggleAttribute("hidden", !showIntro);
   document.querySelector(".design-navline")?.toggleAttribute("hidden", !showIntro);
   document.querySelector(".design-chips")?.toggleAttribute("hidden", !showIntro);
@@ -486,24 +497,14 @@ async function routePage() {
   document.querySelector(".design-menu-panel")?.setAttribute("hidden", "");
   document.querySelector(".design-menu")?.setAttribute("aria-expanded", "false");
   document.querySelectorAll(".design-tabs a").forEach((link) => {
-    if (link.getAttribute("href") === (activeSection === "yijing" ? "#yijing" : "#numerology")) {
-      link.setAttribute("aria-current", "page");
-    } else {
-      link.removeAttribute("aria-current");
-    }
+    link.removeAttribute("aria-current");
   });
   numberProduct.hidden = !showNumber;
   calApp.hidden = !showReadings;
-  page.hidden = showNumber || showReadings;
-  if (state.scrollToSection && showReadings) calApp.scrollIntoView({ block: "start" });
-  if (state.scrollToSection && hash === "numerology") numberProduct.scrollIntoView({ block: "start" });
-  if (state.scrollToSection && (hash === "home" || hash === "" || onResult)) window.scrollTo({ top: 0 });
+  page.hidden = onHome || showNumber || showReadings;
+  if (state.scrollToSection && (showReadings || showNumber || onHome || onResult)) window.scrollTo({ top: 0 });
   state.scrollToSection = false;
-  if (showNumber || showReadings) return;
-  if (hash === "numerology") {
-    numberProduct.scrollIntoView({ behavior: "smooth" });
-    return;
-  }
+  if (onHome || showNumber || showReadings) return;
   if (hash === "account") return renderAuth();
   if (hash === "admin") {
     return state.user ? renderAdminDashboard() : renderAdminLogin();
@@ -517,7 +518,7 @@ async function routePage() {
   if (hash === "transactions") return renderTransactions();
   if (hash === "admin") return renderAdminDashboard();
   if (hash.startsWith("result/")) return renderRecord(hash.slice("result/".length));
-  page.innerHTML = `<section class="portal-page-card"><h1>Vekai</h1><p>${t().signinRequired}</p></section>`;
+  page.innerHTML = `${pageBack()}<section class="portal-page-card"><h1>Vekai</h1><p>${t().signinRequired}</p></section>`;
 }
 
 async function safeRoutePage() {
@@ -527,7 +528,7 @@ async function safeRoutePage() {
     console.error("Vekai page could not be loaded.", error);
     const page = document.querySelector("#portal-page");
     page.hidden = false;
-    page.innerHTML = `<section class="portal-page-card"><h1>無法載入頁面</h1><p>${escapeHtml(error.message)}</p></section>`;
+    page.innerHTML = `${pageBack()}<section class="portal-page-card"><h1>無法載入頁面</h1><p>${escapeHtml(error.message)}</p></section>`;
   }
 }
 
@@ -751,6 +752,11 @@ portal.addEventListener("click", async (event) => {
         target.hidden = false;
       }
     }
+    if (button.dataset.action === "back-page") {
+      const target = state.returnHash && state.returnHash !== location.hash ? state.returnHash : "#home";
+      location.hash = target;
+      return;
+    }
     if (button.dataset.action === "sign-out") {
       await api("/api/auth/logout", { method: "POST" });
       state.user = null;
@@ -768,6 +774,11 @@ portal.addEventListener("click", async (event) => {
 });
 
 window.addEventListener("hashchange", () => {
+  const next = location.hash || "#home";
+  if (next !== state.currentHash) {
+    state.returnHash = state.currentHash || "#home";
+    state.currentHash = next;
+  }
   state.scrollToSection = true;
   void safeRoutePage();
 });
