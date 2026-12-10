@@ -8,6 +8,7 @@ import {
   handleStripeWebhook,
   listReadings,
   listTransactions,
+  confirmCheckout,
   createCheckout,
   paywallEnabled,
 } from "./server/payments.js";
@@ -113,6 +114,7 @@ app.get("/api/auth/github/callback", route(finishGithubAdminLogin));
 app.get("/api/me", optionalUser, (request, response) => response.json({ user: request.user }));
 app.patch("/api/profile", requireUser, route(updateProfile));
 app.post("/api/billing/checkout", checkoutSocketLimit, requireUser, checkoutUserLimit, route(createCheckout));
+app.post("/api/billing/confirm", checkoutSocketLimit, requireUser, checkoutUserLimit, route(confirmCheckout));
 app.get("/api/records", requireUser, route(listReadings));
 app.get("/api/records/:id", requireUser, route(getReading));
 app.get("/api/transactions", requireUser, route(listTransactions));

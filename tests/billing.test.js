@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReadingResult } from "../server/payments.js";
+import { buildReadingResult, sessionPaysFor } from "../server/payments.js";
 
 test("saved number-reading results omit the original digit sequence", () => {
   const reading = buildReadingResult("numerology", { input: "13800138000" }, "en");
@@ -27,6 +27,28 @@ test("twenty mobile numbers each get a reading", () => {
   assert.equal(reading.readings.length, 20);
   assert.equal(reading.readings[0].mobile, "61234500");
   assert.ok(reading.readings[19].result.summary);
+});
+
+test("a paid Stripe session matches only its own reading", () => {
+  const payment = {
+    id: "pay-1",
+    reading_id: "read-1",
+    stripe_checkout_session_id: "cs_test_abc",
+    amount: 8900,
+    currency: "hkd",
+  };
+  const session = {
+    id: "cs_test_abc",
+    payment_status: "paid",
+    amount_total: 8900,
+    currency: "hkd",
+    metadata: { payment_id: "pay-1", reading_id: "read-1", user_id: "user-1" },
+  };
+  assert.equal(sessionPaysFor(session, payment, "user-1"), true);
+  assert.equal(sessionPaysFor({ ...session, payment_status: "unpaid" }, payment, "user-1"), false);
+  assert.equal(sessionPaysFor({ ...session, id: "cs_test_other" }, payment, "user-1"), false);
+  assert.equal(sessionPaysFor(session, payment, "user-2"), false);
+  assert.equal(sessionPaysFor({ ...session, amount_total: 100 }, payment, "user-1"), false);
 });
 
 test("invalid service inputs are rejected before checkout", () => {
