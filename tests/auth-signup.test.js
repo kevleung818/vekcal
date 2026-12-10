@@ -180,7 +180,7 @@ test("signup stays unverified unless a test explicitly opts in", async () => {
     const resumed = responseStub();
     await assert.rejects(
       () => login({ body: { identifier: "pending@example.com", password: "correct-horse-battery" } }, resumed),
-      (error) => error.status === 502 && error.message === "無法發送驗證電郵。 The domain is not verified.",
+      (error) => error.status === 502 && error.message === "寄件網域尚未通過 Resend 驗證。請到 Resend 的 Domains 按 Verify，直到 vekcompany.com 顯示 Verified，然後再註冊。",
     );
     assert.equal((await userRow("email", "pending@example.com")).email_verified, 0);
     assert.equal(await sessionCount(pendingUser.id), 0);

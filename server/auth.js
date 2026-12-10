@@ -228,6 +228,23 @@ function mailFrom() {
   return from.includes("<") ? from : `Vekai <${address}>`;
 }
 
+function publicProviderMessage(fallback, detail) {
+  if (fallback !== "無法發送驗證電郵。") {
+    return detail ? `${fallback} ${detail}` : fallback;
+  }
+  const text = detail.toLowerCase();
+  if (/not verified|verify your domain|domain mismatch|not authorized to send/.test(text)) {
+    return "寄件網域尚未通過 Resend 驗證。請到 Resend 的 Domains 按 Verify，直到 vekcompany.com 顯示 Verified，然後再註冊。";
+  }
+  if (/testing emails|only send/.test(text)) {
+    return "Resend 仍在測試模式，只能寄給帳戶本人。請先驗證 vekcompany.com，並把 EMAIL_FROM 設成該網域上的地址。";
+  }
+  if (/invalid [`']?from[`']?|invalid from|from address/.test(text)) {
+    return "EMAIL_FROM 不是有效的寄件地址。請在 App Secrets 改成已驗證網域上的地址，例如 verify@vekcompany.com。";
+  }
+  return detail ? `${fallback} ${detail}` : fallback;
+}
+
 async function providerFailure(response, fallback) {
   let detail = "";
   try {
@@ -238,7 +255,7 @@ async function providerFailure(response, fallback) {
     detail = "";
   }
   if (/re_[A-Za-z0-9]|sk_|bearer|api[_-]?key|token/i.test(detail)) detail = "";
-  throw httpError(detail ? `${fallback} ${detail}` : fallback, 502);
+  throw httpError(publicProviderMessage(fallback, detail), 502);
 }
 
 async function sendCode(user, purpose) {
